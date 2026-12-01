@@ -1,5 +1,7 @@
 //! Boothmate: portable companion for grandMA3.
 
+#[cfg(any(target_os = "macos", windows))]
+mod autostart;
 mod cdj;
 mod config;
 mod log;
@@ -45,6 +47,8 @@ pub struct App {
     pub modules: watch::Sender<state::Modules>,
     /// Track data fetched from the players (DJ Link stage 3).
     pub tracks: cdj::metadata::Store,
+    /// Shows the native window, when there is one (`POST /api/show`).
+    pub show_window: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl App {
@@ -62,11 +66,13 @@ impl App {
     }
 }
 
-const USAGE: &str = "Usage: boothmate [--dir <data folder>] [--verbose] [--replay <capture>] [--no-window]
+const USAGE: &str = "Usage: boothmate [--dir <data folder>] [--verbose] [--replay <capture>] [--no-window] [--background]
        boothmate --check <capture>...
 
 --no-window runs without the Boothmate window (open the web UI in a browser instead; same as
-web.window = false in boothmate.toml).
+web.window = false in boothmate.toml). With the window, Boothmate has a tray icon (menu bar
+icon on macOS): closing the window keeps it running, the icon's menu shows it again, quits,
+and switches start at login on or off. --background starts with the window hidden.
 
 --replay plays a DJ Link capture (pcap/pcapng, e.g. logs/djlink-*.pcap) as if the devices were
 on the network. --check prints what Boothmate understands in a capture.
@@ -100,6 +106,7 @@ fn main() {
     let mut verbose = false;
     let mut replay = None;
     let mut no_window = false;
+    let mut background = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -107,6 +114,7 @@ fn main() {
             "-v" | "--verbose" => verbose = true,
             "--replay" => replay = args.next().map(PathBuf::from),
             "--no-window" => no_window = true,
+            "--background" => background = true,
             "--check" => {
                 let mut failed = false;
                 for f in args.by_ref() {
@@ -144,18 +152,31 @@ fn main() {
     };
     #[cfg(any(target_os = "macos", windows))]
     if window && app.config.web.window {
-        window::run(move |events| {
-            std::thread::spawn(
-                move || match serve(app, midi_test_rx, |url| events.ready(url)) {
-                    Ok(()) => events.quit(),
-                    Err(e) => {
-                        log::warn(&e);
-                        events.failed(e);
+        // Already running (e.g. started at login): bring that one to the front instead.
+        if show_running(&app.config.web.listen, background) {
+            log::info("Boothmate is already running, showed its window");
+            return;
+        }
+        let data = app.dir.clone();
+        window::run(
+            move |events| {
+                let ev = events.clone();
+                let _ = app.show_window.set(Box::new(move || ev.show()));
+                std::thread::spawn(move || {
+                    match serve(app, midi_test_rx, |url| events.ready(url)) {
+                        Ok(()) => events.quit(),
+                        Err(e) => {
+                            log::warn(&e);
+                            events.failed(e);
+                        }
                     }
-                },
-            );
-        });
+                });
+            },
+            background,
+            data,
+        );
     }
+    let _ = background;
     let banner = |url: &str| {
         println!("\n  Boothmate is running. Open {url} in your browser. Ctrl+C to quit.\n")
     };
@@ -226,6 +247,7 @@ fn prepare(
         osc_out,
         modules: watch::channel(modules).0,
         tracks: Default::default(),
+        show_window: Default::default(),
     });
     Ok((app, midi_test_rx))
 }
@@ -259,6 +281,36 @@ fn serve(app: Arc<App>, midi_test_rx: MidiTestRx, ready: impl FnOnce(&str)) -> R
             }
         }
     })
+}
+
+/// Asks a running Boothmate on `listen` to show its window (or, for a start in the
+/// background, only checks that it runs). True when one answered.
+#[cfg(any(target_os = "macos", windows))]
+fn show_running(listen: &str, background: bool) -> bool {
+    use std::io::{Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Duration;
+    let local = listen.replace("0.0.0.0", "127.0.0.1");
+    let Some(addr) = local.to_socket_addrs().ok().and_then(|mut a| a.next()) else {
+        return false;
+    };
+    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    let what = if background {
+        "GET /api/state"
+    } else {
+        "POST /api/show"
+    };
+    let req = format!(
+        "{what} HTTP/1.1\r\nHost: {local}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    if s.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut head = [0u8; 12];
+    s.read_exact(&mut head).is_ok() && head.ends_with(b" 200")
 }
 
 fn web_url(listen: &str) -> String {

@@ -2,14 +2,18 @@
 //! Windows). The web server keeps running as before, so a browser or tablet can still connect.
 //!
 //! The window owns the main thread (macOS requires that); the core runs on a second thread
-//! and reports through [`Events`]. Closing the window quits Boothmate. A later tray icon or
-//! menu bar mode hooks into the same event loop: hide the window instead of quitting.
+//! and reports through [`Events`]. A tray icon (menu bar icon on macOS) keeps Boothmate
+//! running in the background: closing the window only hides it, "Quit" in the icon's menu
+//! stops Boothmate. The menu also switches the start at login on and off.
 
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::{Window, WindowBuilder};
 use wry::{WebContext, WebView, WebViewBuilder};
+
+use tray_icon::menu::MenuEvent;
+use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
 
 enum UserEvent {
     /// The web UI listens at this URL.
@@ -18,8 +22,12 @@ enum UserEvent {
     Failed(String),
     /// The core stopped (Ctrl+C in the terminal).
     Quit,
-    #[cfg(target_os = "macos")]
-    Menu(muda::MenuEvent),
+    /// Bring the window to the front (Boothmate was started a second time).
+    Show,
+    /// Click in the app menu (macOS) or the tray menu.
+    Menu(MenuEvent),
+    /// Click on the tray icon itself.
+    Tray(TrayIconEvent),
 }
 
 /// Handle for the core thread to talk to the window.
@@ -36,30 +44,48 @@ impl Events {
     pub fn quit(&self) {
         let _ = self.0.send_event(UserEvent::Quit);
     }
+    pub fn show(&self) {
+        let _ = self.0.send_event(UserEvent::Show);
+    }
 }
 
-/// Opens the window and runs `start` with a handle for the core. Never returns.
-pub fn run(start: impl FnOnce(Events)) -> ! {
-    run_inner(Some(Box::new(start)), None)
+/// Opens the window and the tray icon and runs `start` with a handle for the core.
+/// `background` starts with the window hidden (login item). `dir` is the data folder, for
+/// the login item. Never returns.
+pub fn run(start: impl FnOnce(Events), background: bool, dir: std::path::PathBuf) -> ! {
+    run_inner(Some(Box::new(start)), None, background, Some(dir))
 }
 
 /// Shows only an error, for problems before the core could start (e.g. a broken
 /// `boothmate.toml`). Never returns.
 pub fn show_error(msg: String) -> ! {
-    run_inner(None, Some(msg))
+    run_inner(None, Some(msg), false, None)
 }
 
 type Start<'a> = Box<dyn FnOnce(Events) + 'a>;
 
-fn run_inner(start: Option<Start>, error: Option<String>) -> ! {
+fn run_inner(
+    start: Option<Start>,
+    error: Option<String>,
+    background: bool,
+    dir: Option<std::path::PathBuf>,
+) -> ! {
     #[cfg(windows)]
     detach_console();
 
-    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    #[allow(unused_mut)]
+    let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    // Started in the background: no Dock icon until the window shows.
+    #[cfg(target_os = "macos")]
+    if background {
+        use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+        event_loop.set_activation_policy(ActivationPolicy::Accessory);
+    }
     let window = WindowBuilder::new()
         .with_title("Boothmate")
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(420.0, 360.0))
+        .with_visible(!background)
         .build(&event_loop)
         .unwrap_or_else(|e| fatal(&format!("cannot open window: {e}")));
 
@@ -72,51 +98,136 @@ fn run_inner(start: Option<Start>, error: Option<String>) -> ! {
     let webview = build_webview(&window, &mut context, &html)
         .unwrap_or_else(|e| fatal(&format!("cannot open web view: {e}")));
 
+    let proxy = event_loop.create_proxy();
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e| {
+        let _ = proxy.send_event(UserEvent::Menu(e));
+    })));
+    let proxy = event_loop.create_proxy();
+    TrayIconEvent::set_event_handler(Some(move |e| {
+        let _ = proxy.send_event(UserEvent::Tray(e));
+    }));
+
     #[cfg(target_os = "macos")]
-    let menu = mac::Menu::new(&event_loop);
+    let menu = mac::Menu::new();
 
     if let Some(start) = start {
         start(Events(event_loop.create_proxy()));
     }
 
-    #[cfg(target_os = "macos")]
+    // Created once the event loop runs (macOS needs the app to be up).
+    let mut tray: Option<tray::Tray> = None;
     let mut url = String::new();
-    event_loop.run(move |event, _, flow| {
+    event_loop.run(move |event, target, flow| {
         *flow = ControlFlow::Wait;
+        let mut action = None;
         match event {
             Event::NewEvents(StartCause::Init) => {
                 #[cfg(target_os = "macos")]
                 menu.init();
+                // Only with the core running: the error window quits on close.
+                if let Some(dir) = &dir {
+                    match tray::Tray::new(dir.clone()) {
+                        Ok(t) => tray = Some(t),
+                        Err(e) => {
+                            crate::log::warn(&format!("no tray icon: {e}"));
+                            // Without the icon there is no way back to a hidden window.
+                            show(&window, target);
+                        }
+                    }
+                }
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                crate::log::info("window closed, stopping");
-                *flow = ControlFlow::Exit;
+                if tray.is_some() {
+                    hide(&window, target);
+                } else {
+                    crate::log::info("window closed, stopping");
+                    *flow = ControlFlow::Exit;
+                }
             }
+            #[cfg(target_os = "macos")]
+            Event::Reopen { .. } => show(&window, target),
             Event::UserEvent(UserEvent::Ready(u)) => {
                 let _ = webview.load_url(&u);
-                #[cfg(target_os = "macos")]
-                {
-                    url = u;
-                }
+                url = u;
             }
             Event::UserEvent(UserEvent::Failed(e)) => {
                 let _ = webview.load_html(&error_page(&e));
+                show(&window, target);
             }
             Event::UserEvent(UserEvent::Quit) => *flow = ControlFlow::Exit,
-            #[cfg(target_os = "macos")]
-            Event::UserEvent(UserEvent::Menu(e)) => match menu.action(&e) {
-                Some(mac::Action::Reload) if !url.is_empty() => {
-                    let _ = webview.load_url(&url);
+            Event::UserEvent(UserEvent::Show) => action = Some(Action::Show),
+            Event::UserEvent(UserEvent::Menu(e)) => {
+                #[cfg(target_os = "macos")]
+                {
+                    action = menu.action(&e);
                 }
-                Some(mac::Action::OpenBrowser) if !url.is_empty() => open_browser(&url),
-                _ => {}
-            },
+                if action.is_none() {
+                    action = tray.as_ref().and_then(|t| t.action(&e));
+                }
+            }
+            // Windows: left click on the icon shows the window, right click opens the menu.
+            Event::UserEvent(UserEvent::Tray(TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            })) if cfg!(windows) => action = Some(Action::Show),
+            _ => {}
+        }
+        match action {
+            Some(Action::Show) => show(&window, target),
+            Some(Action::Reload) if !url.is_empty() => {
+                let _ = webview.load_url(&url);
+            }
+            Some(Action::OpenBrowser) if !url.is_empty() => open_browser(&url),
+            Some(Action::Autostart) => {
+                if let Some(t) = &tray {
+                    t.toggle_autostart();
+                }
+            }
+            Some(Action::Quit) => {
+                crate::log::info("quit from the menu, stopping");
+                *flow = ControlFlow::Exit;
+            }
             _ => {}
         }
     })
+}
+
+/// What a menu click asks for.
+enum Action {
+    Show,
+    #[cfg_attr(windows, allow(dead_code))]
+    Reload,
+    OpenBrowser,
+    Autostart,
+    Quit,
+}
+
+type Target = tao::event_loop::EventLoopWindowTarget<UserEvent>;
+
+fn show(window: &Window, _target: &Target) {
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::{ActivationPolicy, EventLoopWindowTargetExtMacOS};
+        _target.set_activation_policy_at_runtime(ActivationPolicy::Regular);
+    }
+    window.set_visible(true);
+    window.set_minimized(false);
+    window.set_focus();
+}
+
+/// Hides the window; Boothmate keeps running in the tray (no Dock icon on macOS).
+fn hide(window: &Window, _target: &Target) {
+    window.set_visible(false);
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::{ActivationPolicy, EventLoopWindowTargetExtMacOS};
+        _target.set_activation_policy_at_runtime(ActivationPolicy::Accessory);
+    }
+    crate::log::info("window hidden, Boothmate keeps running in the tray");
 }
 
 fn build_webview(
@@ -131,9 +242,18 @@ fn build_webview(
 }
 
 /// Opens `url` in the default browser.
-#[cfg(target_os = "macos")]
 fn open_browser(url: &str) {
+    #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
 }
 
 fn fatal(msg: &str) -> ! {
@@ -190,14 +310,10 @@ fn detach_console() {
 mod mac {
     //! macOS menu bar. Without an Edit menu, copy and paste do not work in the web view.
 
-    use super::UserEvent;
-    use muda::{AboutMetadata, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-    use tao::event_loop::EventLoop;
-
-    pub enum Action {
-        Reload,
-        OpenBrowser,
-    }
+    use super::Action;
+    use tray_icon::menu::{
+        self as muda, AboutMetadata, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+    };
 
     pub struct Menu {
         bar: muda::Menu,
@@ -206,11 +322,7 @@ mod mac {
     }
 
     impl Menu {
-        pub fn new(event_loop: &EventLoop<UserEvent>) -> Self {
-            let proxy = event_loop.create_proxy();
-            MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e| {
-                let _ = proxy.send_event(UserEvent::Menu(e));
-            })));
+        pub fn new() -> Self {
             let reload = MenuItem::new("Reload", true, Some("CmdOrCtrl+R".parse().unwrap()));
             let browser = MenuItem::new("Open in Browser", true, None);
             let bar = muda::Menu::new();
@@ -291,5 +403,122 @@ mod mac {
                 None
             }
         }
+    }
+}
+
+mod tray {
+    //! Tray icon (Windows) or menu bar icon (macOS) with Boothmate's background menu.
+
+    use super::Action;
+    use crate::autostart;
+    use std::path::PathBuf;
+    use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+    use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+
+    pub struct Tray {
+        _icon: TrayIcon,
+        show: MenuItem,
+        browser: MenuItem,
+        autostart: CheckMenuItem,
+        quit: MenuItem,
+        dir: PathBuf,
+    }
+
+    impl Tray {
+        pub fn new(dir: PathBuf) -> Result<Self, String> {
+            let show = MenuItem::new("Show Boothmate", true, None);
+            let browser = MenuItem::new("Open in Browser", true, None);
+            let label = if cfg!(windows) {
+                "Start with Windows"
+            } else {
+                "Start at Login"
+            };
+            let autostart = CheckMenuItem::new(label, true, autostart::is_enabled(&dir), None);
+            let quit = MenuItem::new("Quit Boothmate", true, None);
+            let menu = Menu::with_items(&[
+                &show,
+                &browser,
+                &PredefinedMenuItem::separator(),
+                &autostart,
+                &PredefinedMenuItem::separator(),
+                &quit,
+            ])
+            .map_err(|e| e.to_string())?;
+            let builder = TrayIconBuilder::new().with_tooltip("Boothmate");
+            #[cfg(target_os = "macos")]
+            let builder = builder.with_icon_templated(icon()?);
+            #[cfg(windows)]
+            let builder = builder.with_icon(icon()?);
+            let icon = builder
+                .with_menu(Box::new(menu))
+                // Windows: left click shows the window, right click the menu.
+                .with_menu_on_left_click(!cfg!(windows))
+                .build()
+                .map_err(|e| e.to_string())?;
+            Ok(Self {
+                _icon: icon,
+                show,
+                browser,
+                autostart,
+                quit,
+                dir,
+            })
+        }
+
+        pub fn action(&self, e: &MenuEvent) -> Option<Action> {
+            let id = &e.id;
+            if id == self.show.id() {
+                Some(Action::Show)
+            } else if id == self.browser.id() {
+                Some(Action::OpenBrowser)
+            } else if id == self.autostart.id() {
+                Some(Action::Autostart)
+            } else if id == self.quit.id() {
+                Some(Action::Quit)
+            } else {
+                None
+            }
+        }
+
+        /// The check mark has already flipped with the click; apply it.
+        pub fn toggle_autostart(&self) {
+            let on = self.autostart.is_checked();
+            match autostart::set(&self.dir, on) {
+                Ok(()) => crate::log::info(if on {
+                    "start at login: on"
+                } else {
+                    "start at login: off"
+                }),
+                Err(e) => crate::log::warn(&format!("start at login: {e}")),
+            }
+            // Show what is really set, also after an error.
+            self.autostart.set_checked(autostart::is_enabled(&self.dir));
+        }
+    }
+
+    /// Three fader tracks with their knobs at different heights. macOS: black template
+    /// image (the system colors it for light and dark menu bars). Windows: light tracks with
+    /// Boothmate's accent color, readable on dark and light task bars.
+    fn icon() -> Result<Icon, String> {
+        const N: usize = 32;
+        let (track, knob): ([u8; 4], [u8; 4]) = if cfg!(target_os = "macos") {
+            ([0, 0, 0, 150], [0, 0, 0, 255])
+        } else {
+            ([160, 164, 172, 255], [255, 107, 94, 255])
+        };
+        let mut px = vec![0u8; N * N * 4];
+        let mut fill = |x0: usize, y0: usize, w: usize, h: usize, c: [u8; 4]| {
+            for y in y0..(y0 + h).min(N) {
+                for x in x0..(x0 + w).min(N) {
+                    px[(y * N + x) * 4..][..4].copy_from_slice(&c);
+                }
+            }
+        };
+        for (i, knob_y) in [6usize, 17, 11].into_iter().enumerate() {
+            let cx = 6 + i * 10;
+            fill(cx - 1, 2, 3, 28, track);
+            fill(cx - 4, knob_y, 9, 7, knob);
+        }
+        Icon::from_rgba(px, N as u32, N as u32).map_err(|e| e.to_string())
     }
 }

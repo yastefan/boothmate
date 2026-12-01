@@ -49,6 +49,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/state", get(state))
         .route("/api/events", get(events))
         .route("/api/resync", post(resync))
+        .route("/api/show", post(show_window))
         .route("/api/midi/learn", post(learn))
         .route("/api/midi/assign", post(assign))
         .route("/api/midi/mapping", post(edit_mapping))
@@ -74,6 +75,18 @@ async fn state(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
 async fn resync(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
     app.resync.notify_waiters();
     "ok"
+}
+
+/// Brings the Boothmate window to the front. A second start of Boothmate calls this and
+/// quits, so starting it again while it runs in the tray shows the running one.
+async fn show_window(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
+    match app.show_window.get() {
+        Some(show) => {
+            show();
+            (axum::http::StatusCode::OK, "ok")
+        }
+        None => (axum::http::StatusCode::NOT_FOUND, "no window"),
+    }
 }
 
 #[derive(Deserialize)]
