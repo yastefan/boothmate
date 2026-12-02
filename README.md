@@ -20,7 +20,7 @@ Boothmate wants to solve both in one small, robust tool:
 ## Usage
 
 1. Download `Boothmate-mac.zip` or `Boothmate-win.zip` from the [build runs](https://github.com/yastefan/boothmate/actions/workflows/build.yml) or releases and unpack the `Boothmate` folder, for example next to your show files on a USB stick.
-2. Start `boothmate-mac` or `boothmate-win.exe`. Boothmate opens in its own window; closing the window quits it. The Status tab shows the address for a browser or tablet (default <http://127.0.0.1:8088/>, see `web.listen`). Without a window: `--no-window` or `web.window = false` in `boothmate.toml`.
+2. Start `boothmate-mac` or `boothmate-win.exe`. Boothmate opens in its own window and puts an icon in the menu bar (macOS) or tray (Windows). Closing the window keeps Boothmate running; the icon's menu shows the window again, opens it in a browser, quits, and switches **Start at Login** (Windows: **Start with Windows**) on or off. Starting Boothmate a second time brings the running one to the front. The Status tab shows the address for a browser or tablet (default <http://127.0.0.1:8088/>, see `web.listen`). Without a window: `--no-window` or `web.window = false` in `boothmate.toml`.
 3. Import the plugin into your show and start it with `Plugin "boothmate"`. The easy way: press **Copy plugin** in its grandMA3 tab. It puts the plugin into the grandMA3 library of this computer (onPC) or of the stick Boothmate runs from, so the Plugin pool's Import finds it. Or import `lua/boothmate.xml` from the Boothmate folder. From plugin 0.4.0 on, a newer Boothmate offers **Update plugin in grandMA3**: the plugin replaces itself (this runs `ReloadAllPlugins`); save the show afterwards.
 4. Press **Set up in grandMA3** in the grandMA3 tab (plugin 0.3.0 or later). The plugin adds or fixes the two OSC lines and, if timecode is on, the Art-Net timecode input; it never removes anything. By hand: in Menu > In & Out > OSC add two OSC lines, both UDP with destination `127.0.0.1`, with **Enable Output** and **Enable Input** on: port `9001` with **Send = Yes** (feedback to Boothmate) and port `8000` with **Receive = Yes** (keys and faders from Boothmate).
 
@@ -51,6 +51,8 @@ To get play state and beat numbers, Boothmate announces itself as a silent virtu
 grandMA3 itself binds the OSC line's port. Boothmate shares it on `127.0.0.1` (address reuse); if it cannot, the web page shows the error and Boothmate keeps retrying. In that case switch Enable Output off, wait until Boothmate listens, and switch it on again.
 
 The window uses the system web view: WebKit on macOS, Microsoft Edge WebView2 on Windows (part of Windows 10 and 11). On macOS the menu has **View > Open in Browser** and **Reload** (Cmd+R).
+
+Start at login runs this copy of Boothmate, with its data folder, in the background (`--background`: icon only, no window). It is a LaunchAgent in `~/Library/LaunchAgents` on macOS and an entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows. Boothmate on a USB stick only starts when the stick is plugged in at login; after moving the folder, switch it off and on again.
 
 On macOS, allow the unsigned binary once: right-click > Open, or `xattr -d com.apple.quarantine boothmate-mac`.
 
