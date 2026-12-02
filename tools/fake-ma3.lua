@@ -42,7 +42,15 @@ local appearances = {
 local function sequence(no, name, cues, app)
   local s = object("Sequence", "14.14.1.7." .. no, { no = no, name = name, Appearance = app })
   s.cues, s.current, s.fader = cues, nil, 100
-  function s:HasActivePlayback() return self.current ~= nil end
+  -- Like onPC 2.5: HasActivePlayback still works but warns on every call. FAKE_MA3_OLD=1 acts like
+  -- a version without IsRunningPlayback.
+  function s:HasActivePlayback()
+    print('MainTask : LUA API function "HasActivePlayback" is deprecated. Use "IsRunningPlayback" instead.')
+    return self.current ~= nil
+  end
+  if os.getenv("FAKE_MA3_OLD") ~= "1" then
+    function s:IsRunningPlayback() return self.current ~= nil end
+  end
   function s:GetFader() return self.fader end
   function s:CurrentChild() if self.current then return { no = self.current * 1000, name = self.cues[self.current] } end end
   return s

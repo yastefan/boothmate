@@ -39,7 +39,7 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.4.0"
+local VERSION = "0.4.1"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
@@ -131,6 +131,26 @@ end
 -- Snapshot
 ---------------------------------------------------------------------------------------------
 
+-- IsRunningPlayback replaces HasActivePlayback (deprecated, and every call writes a warning to
+-- the System Monitor). Older versions only know HasActivePlayback: the first object that answers
+-- decides which one this grandMA3 gets, so the deprecated call is never tried where the new one works.
+local function isRunning(obj)
+  if S.playbackMethod ~= "HasActivePlayback" then
+    local ok, v = pcall(function() return obj:IsRunningPlayback() end)
+    if ok and type(v) == "boolean" then
+      S.playbackMethod = "IsRunningPlayback"
+      return v
+    end
+    if S.playbackMethod == "IsRunningPlayback" then return nil end
+  end
+  local ok, v = pcall(function() return obj:HasActivePlayback() end)
+  if ok and type(v) == "boolean" then
+    S.playbackMethod = "HasActivePlayback"
+    return v
+  end
+  return nil
+end
+
 local function readExecutor(n)
   local ok, exec = pcall(GetExecutor, n)
   if not ok or exec == nil then return nil end
@@ -148,8 +168,7 @@ local function readExecutor(n)
     e.color = color(display(app, "BackRGBA"))
     hook(app)
   end
-  local okA, act = pcall(function() return obj:HasActivePlayback() end)
-  if okA and type(act) == "boolean" then e.active = act end
+  e.active = isRunning(obj)
   local okF, f = pcall(function() return obj:GetFader({ token = "FaderMaster" }) end)
   if okF and type(f) == "number" then e.fader = f end
   if e.class == "Sequence" then e.cue = currentCue(obj) end
@@ -525,6 +544,7 @@ local function handle(cl, line)
     log("Boothmate connected from %s", tostring(cl.peer))
   elseif msg.op == "resync" and cl.ready then
     S.dirty = true
+    S.lastSent = nil
   elseif msg.op == "speed" and cl.ready then
     if not setSpeed(msg.master, msg.bpm) then
       send(cl, { ev = "error", msg = "bad speed message" })
@@ -609,7 +629,12 @@ local function loop()
       if S.dirty and socket.gettime() - (S.lastSnapshot or 0) >= SNAPSHOT_MIN_INTERVAL then
         local okS, msg = pcall(snapshot)
         if not okS then msg = { ev = "error", msg = "snapshot failed: " .. tostring(msg) }; S.dirty = false end
-        for _, cl in ipairs(S.clients) do if cl.ready then send(cl, msg) end end
+        -- Hooks also fire for changes Boothmate does not show: skip a page that did not change.
+        local line = json.encode(msg)
+        if line ~= S.lastSent then
+          S.lastSent = line
+          for _, cl in ipairs(S.clients) do if cl.ready then send(cl, msg) end end
+        end
       end
     end
     coroutine.yield()
