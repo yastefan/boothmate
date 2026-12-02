@@ -9,7 +9,7 @@
 -- plugin from the library (FAKE_MA3_LIBRARY, default a temp folder).
 --
 -- Timeline: cues run on sequences 1 and 2, fader 2 moves, sequence 3 is relabelled (hook), the
--- page changes to 2 and back.
+-- page changes to 2, to 3 (not in the show) and back to 1.
 
 local socket = require("socket")
 package.preload.json = package.preload.json or function()
@@ -42,7 +42,15 @@ local appearances = {
 local function sequence(no, name, cues, app)
   local s = object("Sequence", "14.14.1.7." .. no, { no = no, name = name, Appearance = app })
   s.cues, s.current, s.fader = cues, nil, 100
-  function s:HasActivePlayback() return self.current ~= nil end
+  -- Like onPC 2.5: HasActivePlayback still works but warns on every call. FAKE_MA3_OLD=1 acts like
+  -- a version without IsRunningPlayback.
+  function s:HasActivePlayback()
+    print('MainTask : LUA API function "HasActivePlayback" is deprecated. Use "IsRunningPlayback" instead.')
+    return self.current ~= nil
+  end
+  if os.getenv("FAKE_MA3_OLD") ~= "1" then
+    function s:IsRunningPlayback() return self.current ~= nil end
+  end
   function s:GetFader() return self.fader end
   function s:CurrentChild() if self.current then return { no = self.current * 1000, name = self.cues[self.current] } end end
   return s
@@ -63,7 +71,18 @@ local pages = {
 local assign = { [1] = { [201] = seqs[1], [202] = seqs[2], [203] = seqs[3], [101] = group, [102] = speed }, [2] = { [201] = seqs[3] } }
 local currentPage = 1
 
+-- Page 3 does not exist in the show: like onPC, CurrentExecPage() has nothing and every
+-- GetExecutor call complains in the System Monitor.
+for i, page in ipairs(pages) do
+  function page:Children()
+    local t = {}
+    for n, obj in pairs(assign[i]) do t[#t + 1] = { no = n, Object = obj } end
+    table.sort(t, function(a, b) return a.no < b.no end)
+    return t
+  end
+end
 GetExecutor = function(n)
+  if not pages[currentPage] then print("MainTask : Cmdline::GetExec invalid page"); return nil end
   local obj = assign[currentPage][n]
   if obj then return { Object = obj }, pages[currentPage] end
 end
@@ -205,7 +224,8 @@ local events = {
   { 3.8, function() osc("/14.13.3.1", "FaderMaster", 3, 50.0) end },
   { 4, function() seqs[3].name = "Strobe Hard"; fire(seqs[3]) end },
   { 7, function() currentPage = 2 end },
-  { 9, function() currentPage = 1 end },
+  { 9, function() currentPage = 3 end },
+  { 10, function() currentPage = 1 end },
   { 10, function() seqs[1].current = nil; osc("/14.14.1.7.1", "Off", 1, "Warm Wash") end },
   { 11, function() osc("/14.14.1.7.2", "Pause", 2, "MCP Test") end },
 }

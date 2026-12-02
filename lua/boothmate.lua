@@ -39,7 +39,7 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.4.0"
+local VERSION = "0.4.1"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
@@ -91,6 +91,22 @@ local function color(text)
   return string.format("#%02x%02x%02x", c(n[1]), c(n[2]), c(n[3]))
 end
 
+local function kids(h)
+  local out = {}
+  if h == nil then return out end
+  local list = call(h, "Children")
+  if type(list) == "table" then
+    for _, c in ipairs(list) do out[#out + 1] = c end
+    return out
+  end
+  local n = tonumber(call(h, "Count")) or 0
+  for i = 1, n do
+    local ok, c = pcall(function() return h[i] end)
+    if ok and c ~= nil then out[#out + 1] = c end
+  end
+  return out
+end
+
 local function pageNumber(page)
   return tonumber(field(page, "no")) or tonumber(call(page, "Index"))
 end
@@ -131,9 +147,32 @@ end
 -- Snapshot
 ---------------------------------------------------------------------------------------------
 
-local function readExecutor(n)
-  local ok, exec = pcall(GetExecutor, n)
-  if not ok or exec == nil then return nil end
+-- IsRunningPlayback replaces HasActivePlayback (deprecated, and every call writes a warning to
+-- the System Monitor). Older versions only know HasActivePlayback: the first object that answers
+-- decides which one this grandMA3 gets, so the deprecated call is never tried where the new one works.
+local function isRunning(obj)
+  if S.playbackMethod ~= "HasActivePlayback" then
+    local ok, v = pcall(function() return obj:IsRunningPlayback() end)
+    if ok and type(v) == "boolean" then
+      S.playbackMethod = "IsRunningPlayback"
+      return v
+    end
+    if S.playbackMethod == "IsRunningPlayback" then return nil end
+  end
+  local ok, v = pcall(function() return obj:HasActivePlayback() end)
+  if ok and type(v) == "boolean" then
+    S.playbackMethod = "HasActivePlayback"
+    return v
+  end
+  return nil
+end
+
+local function readExecutor(n, exec)
+  if exec == nil then
+    local ok, h = pcall(GetExecutor, n)
+    if not ok or h == nil then return nil end
+    exec = h
+  end
   local obj = field(exec, "Object")
   if obj == nil then return nil end
   local e = {
@@ -148,8 +187,7 @@ local function readExecutor(n)
     e.color = color(display(app, "BackRGBA"))
     hook(app)
   end
-  local okA, act = pcall(function() return obj:HasActivePlayback() end)
-  if okA and type(act) == "boolean" then e.active = act end
+  e.active = isRunning(obj)
   local okF, f = pcall(function() return obj:GetFader({ token = "FaderMaster" }) end)
   if okF and type(f) == "number" then e.fader = f end
   if e.class == "Sequence" then e.cue = currentCue(obj) end
@@ -161,12 +199,33 @@ local function snapshot()
   unhookAll()
   local page = CurrentExecPage()
   local execs = {}
-  for _, row in ipairs(EXEC_ROWS) do
-    for col = 1, EXEC_COLS do
-      local e = readExecutor(row * 100 + col)
-      if e then execs[#execs + 1] = e end
+  -- Read the executors from the page's children. GetExecutor(n) for all 396 numbers writes
+  -- "Cmdline::GetExec invalid page" to the System Monitor per call when the current page does
+  -- not exist in the show (an empty page number), and costs 396 calls per snapshot.
+  local wanted = {}
+  for _, row in ipairs(EXEC_ROWS) do wanted[row] = true end
+  local numbered = false
+  for _, exec in ipairs(kids(page)) do
+    local n = math.tointeger(tonumber(field(exec, "no")))
+    if n then
+      numbered = true
+      local row, col = n // 100, n % 100
+      if wanted[row] and col >= 1 and col <= EXEC_COLS then
+        local e = readExecutor(n, exec)
+        if e then execs[#execs + 1] = e end
+      end
     end
   end
+  if page ~= nil and not numbered and #kids(page) > 0 then
+    -- Children without executor numbers: fall back to GetExecutor on the (existing) page.
+    for _, row in ipairs(EXEC_ROWS) do
+      for col = 1, EXEC_COLS do
+        local e = readExecutor(row * 100 + col)
+        if e then execs[#execs + 1] = e end
+      end
+    end
+  end
+  table.sort(execs, function(a, b) return a.no < b.no end)
   hook(page)
   local pools = DataPool()
   hook(field(pools, "Sequences"))
@@ -244,21 +303,6 @@ local function set(h, prop, value)
   return pcall(function() h:Set(prop, tostring(value)) end)
 end
 
-local function kids(h)
-  local out = {}
-  if h == nil then return out end
-  local list = call(h, "Children")
-  if type(list) == "table" then
-    for _, c in ipairs(list) do out[#out + 1] = c end
-    return out
-  end
-  local n = tonumber(call(h, "Count")) or 0
-  for i = 1, n do
-    local ok, c = pcall(function() return h[i] end)
-    if ok and c ~= nil then out[#out + 1] = c end
-  end
-  return out
-end
 
 local function oscBase()
   local ok, b = pcall(function() return ShowData().OSCBase end)
@@ -525,6 +569,7 @@ local function handle(cl, line)
     log("Boothmate connected from %s", tostring(cl.peer))
   elseif msg.op == "resync" and cl.ready then
     S.dirty = true
+    S.lastSent = nil
   elseif msg.op == "speed" and cl.ready then
     if not setSpeed(msg.master, msg.bpm) then
       send(cl, { ev = "error", msg = "bad speed message" })
@@ -609,7 +654,12 @@ local function loop()
       if S.dirty and socket.gettime() - (S.lastSnapshot or 0) >= SNAPSHOT_MIN_INTERVAL then
         local okS, msg = pcall(snapshot)
         if not okS then msg = { ev = "error", msg = "snapshot failed: " .. tostring(msg) }; S.dirty = false end
-        for _, cl in ipairs(S.clients) do if cl.ready then send(cl, msg) end end
+        -- Hooks also fire for changes Boothmate does not show: skip a page that did not change.
+        local line = json.encode(msg)
+        if line ~= S.lastSent then
+          S.lastSent = line
+          for _, cl in ipairs(S.clients) do if cl.ready then send(cl, msg) end end
+        end
       end
     end
     coroutine.yield()
