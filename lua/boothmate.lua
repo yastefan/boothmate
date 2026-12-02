@@ -91,6 +91,22 @@ local function color(text)
   return string.format("#%02x%02x%02x", c(n[1]), c(n[2]), c(n[3]))
 end
 
+local function kids(h)
+  local out = {}
+  if h == nil then return out end
+  local list = call(h, "Children")
+  if type(list) == "table" then
+    for _, c in ipairs(list) do out[#out + 1] = c end
+    return out
+  end
+  local n = tonumber(call(h, "Count")) or 0
+  for i = 1, n do
+    local ok, c = pcall(function() return h[i] end)
+    if ok and c ~= nil then out[#out + 1] = c end
+  end
+  return out
+end
+
 local function pageNumber(page)
   return tonumber(field(page, "no")) or tonumber(call(page, "Index"))
 end
@@ -151,9 +167,12 @@ local function isRunning(obj)
   return nil
 end
 
-local function readExecutor(n)
-  local ok, exec = pcall(GetExecutor, n)
-  if not ok or exec == nil then return nil end
+local function readExecutor(n, exec)
+  if exec == nil then
+    local ok, h = pcall(GetExecutor, n)
+    if not ok or h == nil then return nil end
+    exec = h
+  end
   local obj = field(exec, "Object")
   if obj == nil then return nil end
   local e = {
@@ -180,12 +199,33 @@ local function snapshot()
   unhookAll()
   local page = CurrentExecPage()
   local execs = {}
-  for _, row in ipairs(EXEC_ROWS) do
-    for col = 1, EXEC_COLS do
-      local e = readExecutor(row * 100 + col)
-      if e then execs[#execs + 1] = e end
+  -- Read the executors from the page's children. GetExecutor(n) for all 396 numbers writes
+  -- "Cmdline::GetExec invalid page" to the System Monitor per call when the current page does
+  -- not exist in the show (an empty page number), and costs 396 calls per snapshot.
+  local wanted = {}
+  for _, row in ipairs(EXEC_ROWS) do wanted[row] = true end
+  local numbered = false
+  for _, exec in ipairs(kids(page)) do
+    local n = math.tointeger(tonumber(field(exec, "no")))
+    if n then
+      numbered = true
+      local row, col = n // 100, n % 100
+      if wanted[row] and col >= 1 and col <= EXEC_COLS then
+        local e = readExecutor(n, exec)
+        if e then execs[#execs + 1] = e end
+      end
     end
   end
+  if page ~= nil and not numbered and #kids(page) > 0 then
+    -- Children without executor numbers: fall back to GetExecutor on the (existing) page.
+    for _, row in ipairs(EXEC_ROWS) do
+      for col = 1, EXEC_COLS do
+        local e = readExecutor(row * 100 + col)
+        if e then execs[#execs + 1] = e end
+      end
+    end
+  end
+  table.sort(execs, function(a, b) return a.no < b.no end)
   hook(page)
   local pools = DataPool()
   hook(field(pools, "Sequences"))
@@ -263,21 +303,6 @@ local function set(h, prop, value)
   return pcall(function() h:Set(prop, tostring(value)) end)
 end
 
-local function kids(h)
-  local out = {}
-  if h == nil then return out end
-  local list = call(h, "Children")
-  if type(list) == "table" then
-    for _, c in ipairs(list) do out[#out + 1] = c end
-    return out
-  end
-  local n = tonumber(call(h, "Count")) or 0
-  for i = 1, n do
-    local ok, c = pcall(function() return h[i] end)
-    if ok and c ~= nil then out[#out + 1] = c end
-  end
-  return out
-end
 
 local function oscBase()
   local ok, b = pcall(function() return ShowData().OSCBase end)
