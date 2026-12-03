@@ -15,6 +15,19 @@ pub const VIRTUAL: &str = "Boothmate (virtual)";
 pub enum Cmd {
     /// Send to the output paired with this input port.
     Send { port: String, bytes: Vec<u8> },
+    /// Ports switched off in the UI: closed and not opened again until switched back on.
+    SetDisabled(Vec<String>),
+}
+
+/// An input port and whether Boothmate uses it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PortStatus {
+    pub name: String,
+    pub enabled: bool,
+    /// Open and delivering messages.
+    pub open: bool,
+    /// Has an output: connected for used ports, found for switched-off ones.
+    pub output: bool,
 }
 
 #[derive(Debug)]
@@ -24,8 +37,8 @@ pub enum Event {
         port: String,
         bytes: Vec<u8>,
     },
-    /// Current inputs and whether each has an output.
-    Ports(Vec<(String, bool)>),
+    /// All inputs found, used or switched off.
+    Ports(Vec<PortStatus>),
     /// An output was (re)connected: send all feedback again.
     OutputConnected(String),
     Error(String),
@@ -34,6 +47,8 @@ pub enum Event {
 pub struct Options {
     pub virtual_port: bool,
     pub ignore: Vec<String>,
+    /// Exact port names not to open (switched off in the UI).
+    pub disabled: Vec<String>,
     /// Port name patterns from device profiles, used to pair inputs with outputs.
     pub patterns: Vec<String>,
 }
@@ -52,18 +67,31 @@ pub fn spawn(opts: Options, events: UnboundedSender<Event>) -> mpsc::Sender<Cmd>
     tx
 }
 
-fn run(opts: Options, events: UnboundedSender<Event>, rx: mpsc::Receiver<Cmd>) {
+fn run(mut opts: Options, events: UnboundedSender<Event>, rx: mpsc::Receiver<Cmd>) {
     let mut ports: BTreeMap<String, Port> = BTreeMap::new();
-    if opts.virtual_port {
-        open_virtual(&mut ports, &events);
-    }
+    let mut virtual_failed = false;
     let mut last_list = Vec::new();
     loop {
-        scan(&opts, &mut ports, &events);
-        let list: Vec<(String, bool)> = ports
-            .iter()
-            .map(|(k, p)| (k.clone(), p.output.is_some()))
-            .collect();
+        let virtual_on = opts.virtual_port && !opts.disabled.iter().any(|d| d == VIRTUAL);
+        if !virtual_on && ports.remove(VIRTUAL).is_some() {
+            crate::log::info("MIDI: virtual port \"Boothmate\" closed");
+        }
+        if virtual_on && !virtual_failed && !ports.contains_key(VIRTUAL) {
+            virtual_failed = !open_virtual(&mut ports, &events);
+        }
+        let mut list = scan(&opts, &mut ports, &events);
+        if opts.virtual_port && !virtual_failed {
+            let output = ports.get(VIRTUAL).is_some_and(|p| p.output.is_some());
+            list.insert(
+                0,
+                PortStatus {
+                    name: VIRTUAL.into(),
+                    enabled: virtual_on,
+                    open: virtual_on,
+                    output: output || !virtual_on,
+                },
+            );
+        }
         if list != last_list {
             let _ = events.send(Event::Ports(list.clone()));
             last_list = list;
@@ -79,6 +107,11 @@ fn run(opts: Options, events: UnboundedSender<Event>, rx: mpsc::Receiver<Cmd>) {
                             crate::log::debug(&format!("midi: send to {port} failed: {e}"));
                         }
                     }
+                }
+                Ok(Cmd::SetDisabled(list)) => {
+                    opts.disabled = list;
+                    // Scan now, so the switch shows at once.
+                    break;
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
@@ -124,9 +157,18 @@ fn pair<'a>(opts: &Options, input: &str, outputs: &'a [String]) -> Option<&'a St
     outputs.iter().find(|o| o.to_lowercase().contains(&pat))
 }
 
-fn scan(opts: &Options, ports: &mut BTreeMap<String, Port>, events: &UnboundedSender<Event>) {
+fn disabled(opts: &Options, name: &str) -> bool {
+    opts.disabled.iter().any(|d| d == name)
+}
+
+/// Opens new inputs, closes unplugged and switched-off ones, and returns every input found.
+fn scan(
+    opts: &Options,
+    ports: &mut BTreeMap<String, Port>,
+    events: &UnboundedSender<Event>,
+) -> Vec<PortStatus> {
     let Ok(probe) = MidiInput::new(CLIENT) else {
-        return;
+        return vec![];
     };
     let inputs: Vec<String> = probe
         .ports()
@@ -144,15 +186,22 @@ fn scan(opts: &Options, ports: &mut BTreeMap<String, Port>, events: &UnboundedSe
         })
         .unwrap_or_default();
 
-    // Unplugged: close.
+    // Unplugged or switched off: close.
     ports.retain(|name, _| {
-        let keep = name == VIRTUAL || inputs.contains(name);
-        if !keep {
-            crate::log::info(&format!("MIDI: input {name} gone"));
+        if name == VIRTUAL {
+            return true;
         }
-        keep
+        if !inputs.contains(name) {
+            crate::log::info(&format!("MIDI: input {name} gone"));
+            return false;
+        }
+        if disabled(opts, name) {
+            crate::log::info(&format!("MIDI: input {name} switched off"));
+            return false;
+        }
+        true
     });
-    for name in &inputs {
+    for name in inputs.iter().filter(|n| !disabled(opts, n)) {
         if !ports.contains_key(name) {
             match connect_input(name, events) {
                 Ok(conn) => {
@@ -185,6 +234,23 @@ fn scan(opts: &Options, ports: &mut BTreeMap<String, Port>, events: &UnboundedSe
             }
         }
     }
+    inputs
+        .iter()
+        .map(|name| match ports.get(name) {
+            Some(p) => PortStatus {
+                name: name.clone(),
+                enabled: true,
+                open: true,
+                output: p.output.is_some(),
+            },
+            None => PortStatus {
+                name: name.clone(),
+                enabled: !disabled(opts, name),
+                open: false,
+                output: pair(opts, name, &outputs).is_some(),
+            },
+        })
+        .collect()
 }
 
 fn connect_input(
@@ -226,8 +292,9 @@ fn connect_output(name: &str) -> Result<MidiOutputConnection, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Opens the virtual port pair; false when the system cannot (reported as an error once).
 #[cfg(unix)]
-fn open_virtual(ports: &mut BTreeMap<String, Port>, events: &UnboundedSender<Event>) {
+fn open_virtual(ports: &mut BTreeMap<String, Port>, events: &UnboundedSender<Event>) -> bool {
     use midir::os::unix::{VirtualInput, VirtualOutput};
     let tx = events.clone();
     let input = MidiInput::new(CLIENT)
@@ -262,16 +329,19 @@ fn open_virtual(ports: &mut BTreeMap<String, Port>, events: &UnboundedSender<Eve
             if has_out {
                 let _ = events.send(Event::OutputConnected(VIRTUAL.into()));
             }
+            true
         }
         Err(e) => {
             let _ = events.send(Event::Error(format!("virtual port: {e}")));
+            false
         }
     }
 }
 
 #[cfg(not(unix))]
-fn open_virtual(_: &mut BTreeMap<String, Port>, _: &UnboundedSender<Event>) {
+fn open_virtual(_: &mut BTreeMap<String, Port>, _: &UnboundedSender<Event>) -> bool {
     // Windows has no virtual MIDI ports without a driver such as loopMIDI.
+    false
 }
 
 #[cfg(test)]
@@ -283,6 +353,7 @@ mod tests {
         let opts = Options {
             virtual_port: false,
             ignore: vec!["IAC".into()],
+            disabled: vec!["X-Touch".into()],
             patterns: vec!["APC mini mk2".into()],
         };
         let outs = vec![
@@ -302,5 +373,6 @@ mod tests {
         assert_eq!(pair(&opts, "Other", &outs), None);
         assert!(ignored(&opts, "IAC Driver Bus 1"));
         assert!(ignored(&opts, "Boothmate"));
+        assert!(disabled(&opts, "X-Touch") && !disabled(&opts, "X-Touch Ext"));
     }
 }

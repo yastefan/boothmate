@@ -30,7 +30,7 @@ MIDI and DJ Link can each be switched off in their tab (saved in `boothmate.toml
 
 ## MIDI controllers
 
-Plug in the controller, then press **Learn** in the MIDI & Mapping tab, move a control, and click an executor (or press its key in grandMA3). Repeat for more controls, then stop learning. Buttons light up in the executor's appearance colour (bright = running, dim = assigned), motor faders and LED rings follow the fader. Mappings follow the current page unless you set a fixed page; they are saved in `midi.toml`.
+Plug in the controller, then press **Learn** in the MIDI & Mapping tab, move a control, and click an executor (or press its key in grandMA3). Repeat for more controls, then stop learning. Buttons light up in the executor's appearance colour (bright = running, dim = assigned), motor faders and LED rings follow the fader. Mappings follow the current page unless you set a fixed page; they are saved in `midi.toml`. In the mapping list you can set the LED values (on / dim / off) per button. MIDI settings lets you switch controllers off and save a controller's mappings as a preset (`presets/`) to load onto the same or another controller.
 
 Controllers with a profile in `devices/` get full feedback: Akai APC mini mk2 and Mackie Control devices (Behringer X-Touch in MC mode, iCON, ...). Other controllers work too, with simple LED and fader feedback. No controller at hand? Switch on the **Virtual controller** in the MIDI & Mapping tab. On macOS, Boothmate also offers a virtual MIDI port "Boothmate" for software controllers.
 
@@ -63,6 +63,7 @@ Boothmate/
   boothmate-mac, boothmate-win.exe
   boothmate.toml        settings, created on first start
   midi.toml             MIDI mappings
+  presets/              MIDI mapping presets
   tempo.toml            tempo link (speed masters, beat actions)
   ma-profiles/          grandMA3 version profiles (OSC addresses)
   devices/              MIDI controller profiles

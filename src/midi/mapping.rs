@@ -21,6 +21,44 @@ pub struct Mapping {
     /// Fixed page; none = follow the current page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<u32>,
+    /// LED values set by hand (buttons); unset values keep the device's own.
+    #[serde(default, skip_serializing_if = "LedValues::is_empty")]
+    pub led: LedValues,
+}
+
+/// MIDI values (0-127) a button LED gets: on = executor running, dim = assigned but not
+/// running, off = nothing assigned.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedValues {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dim: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off: Option<u16>,
+}
+
+impl LedValues {
+    pub fn is_empty(&self) -> bool {
+        *self == LedValues::default()
+    }
+
+    /// The control with these LED values: plain note/CC values on its own address. Values not
+    /// set come from the control's single-colour LED, else 127 / 0 / 0.
+    pub fn apply(&self, c: &mut Control) {
+        if self.is_empty() || c.addr.is_none() || c.kind != Kind::Button {
+            return;
+        }
+        let (on, dim, off) = match c.feedback {
+            Feedback::Led { on, dim, off } => (on, dim, off),
+            _ => (127, 0, 0),
+        };
+        c.feedback = Feedback::Led {
+            on: self.on.unwrap_or(on).min(127),
+            dim: self.dim.unwrap_or(dim).min(127),
+            off: self.off.unwrap_or(off).min(127),
+        };
+    }
 }
 
 fn is_default(r: &Relative) -> bool {
@@ -95,6 +133,19 @@ pub struct DeviceInfo {
     pub output: bool,
 }
 
+/// A MIDI input port Boothmate sees, used or not.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct PortInfo {
+    pub port: String,
+    /// Profile name, or the port name.
+    pub name: String,
+    pub profile: Option<String>,
+    /// Used by Boothmate (not switched off in the UI or `midi.disabled`).
+    pub enabled: bool,
+    /// Has an output for feedback (for switched-off ports: one could be paired).
+    pub output: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LastInput {
     pub device: String,
@@ -105,7 +156,12 @@ pub struct LastInput {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct MidiState {
+    /// Controllers in use (and the test controller while it is on).
     pub devices: Vec<DeviceInfo>,
+    /// Every MIDI input port found, also the switched-off ones.
+    pub ports: Vec<PortInfo>,
+    /// Port names switched off (saved as `midi.disabled`).
+    pub disabled: Vec<String>,
     pub mappings: Vec<Mapping>,
     pub learn: Option<Learn>,
     /// Feedback per device id and control name.
@@ -260,6 +316,15 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
         .control
         .take()
         .ok_or("move a control on the MIDI controller first")?;
+    let follow = learn.follow;
+    // Learning the same control again keeps its LED values.
+    let led = st
+        .midi
+        .mappings
+        .iter()
+        .find(|m| m.device == c.device && m.control == c.control)
+        .map(|m| m.led)
+        .unwrap_or_default();
     let mapping = Mapping {
         device: c.device,
         control: c.control,
@@ -267,13 +332,16 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
         midi: c.midi,
         relative: c.relative,
         exec,
-        page: if learn.follow {
+        page: if follow {
             None
         } else {
             Some(page.unwrap_or(1))
         },
+        led,
     };
-    learn.done = Some(format!("{} -> {}", mapping.control, target_name(&mapping)));
+    if let Some(learn) = st.midi.learn.as_mut() {
+        learn.done = Some(format!("{} -> {}", mapping.control, target_name(&mapping)));
+    }
     st.midi
         .mappings
         .retain(|m| !(m.device == mapping.device && m.control == mapping.control));
@@ -414,15 +482,22 @@ pub fn device_feedback(
     if let Some(p) = profile {
         for c in &p.controls {
             let source = c.shows.as_deref().unwrap_or(&c.name);
-            let fb = mapped(source).map(|m| feedback(st, m)).unwrap_or_default();
-            out.push((c.clone(), fb));
+            let m = mapped(source);
+            let fb = m.map(|m| feedback(st, m)).unwrap_or_default();
+            let mut c = c.clone();
+            if let Some(m) = m {
+                m.led.apply(&mut c);
+            }
+            out.push((c, fb));
         }
     }
     for m in st.midi.mappings.iter().filter(|m| m.device == device) {
         if out.iter().any(|(c, _)| c.name == m.control) {
             continue;
         }
-        out.push((m.control(), feedback(st, m)));
+        let mut c = m.control();
+        m.led.apply(&mut c);
+        out.push((c, feedback(st, m)));
     }
     out
 }
@@ -691,6 +766,39 @@ mod tests {
     }
 
     #[test]
+    fn led_values_override_feedback() {
+        let st = state();
+        let mut m = Mapping {
+            device: "Some Pad".into(),
+            control: "Note 8".into(),
+            kind: Kind::Button,
+            midi: note(8),
+            relative: Relative::default(),
+            exec: 201,
+            page: None,
+            led: LedValues::default(),
+        };
+        let mut st = st;
+        st.midi.mappings.push(m.clone());
+        let msgs = |st: &State| {
+            let (c, fb) = device_feedback(st, "Some Pad", None).remove(0);
+            encode(None, &c, &fb)
+        };
+        // Generic button, executor assigned but not running: dim = 0.
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 0]]);
+        m.led = LedValues {
+            on: Some(5),
+            dim: Some(3),
+            off: None,
+        };
+        st.midi.mappings[0] = m;
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 3]]);
+        // Values above 127 are capped.
+        st.midi.mappings[0].led.dim = Some(300);
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 127]]);
+    }
+
+    #[test]
     fn feedback_follows_state() {
         let mut st = state();
         let m = Mapping {
@@ -701,6 +809,7 @@ mod tests {
             relative: Relative::default(),
             exec: 201,
             page: None,
+            led: LedValues::default(),
         };
         let fb = feedback(&st, &m);
         assert_eq!(fb.level, Level::Dim);

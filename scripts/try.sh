@@ -6,7 +6,7 @@
 #   scripts/try.sh fix/foo    build of a branch
 #
 # Builds go to ~/Boothmate-try/<branch>/Boothmate. A boothmate.toml in ~/Boothmate-try is
-# copied into each build, so your settings stay the same. MIDI mappings (midi.toml) and tempo rules (tempo.toml) are carried
+# copied into each build, so your settings stay the same. MIDI mappings (midi.toml), mapping presets (presets/) and tempo rules (tempo.toml) are carried
 # over from the previous build to ~/Boothmate-try. A running Boothmate is stopped first.
 set -eu
 
@@ -37,6 +37,13 @@ for name in midi.toml tempo.toml; do
     if [ ! -f "$root/$name" ] || [ "$old" -nt "$root/$name" ]; then cp -p "$old" "$root/$name"; fi
   done
 done
+# Mapping presets (presets/*.toml) are collected the same way, file by file.
+mkdir -p "$root/presets"
+for old in "$root"/*/Boothmate/presets/*.toml "$root"/*/*/Boothmate/presets/*.toml; do
+  [ -f "$old" ] || continue
+  n=$(basename "$old")
+  if [ ! -f "$root/presets/$n" ] || [ "$old" -nt "$root/presets/$n" ]; then cp -p "$old" "$root/presets/$n"; fi
+done
 old_lua=""
 [ -f "$dir/Boothmate/lua/boothmate.lua" ] && old_lua=$(cat "$dir/Boothmate/lua/boothmate.lua")
 rm -rf "$dir"
@@ -48,6 +55,8 @@ xattr -dr com.apple.quarantine "$dir/Boothmate" 2>/dev/null || true
 [ -f "$root/boothmate.toml" ] && cp "$root/boothmate.toml" "$dir/Boothmate/"
 [ -f "$root/midi.toml" ] && cp "$root/midi.toml" "$dir/Boothmate/"
 [ -f "$root/tempo.toml" ] && cp "$root/tempo.toml" "$dir/Boothmate/"
+mkdir -p "$dir/Boothmate/presets"
+for f in "$root"/presets/*.toml; do [ -f "$f" ] && cp -p "$f" "$dir/Boothmate/presets/"; done
 
 if [ -n "$old_lua" ] && [ "$old_lua" != "$(cat "$dir/Boothmate/lua/boothmate.lua")" ]; then
   echo "Note: the Lua plugin changed. Import $dir/Boothmate/lua/boothmate.xml into grandMA3 again."

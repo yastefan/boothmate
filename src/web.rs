@@ -54,6 +54,11 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/midi/assign", post(assign))
         .route("/api/midi/mapping", post(edit_mapping))
         .route("/api/midi/test", post(test_midi))
+        .route("/api/midi/port", post(set_port))
+        .route("/api/midi/presets", get(list_presets))
+        .route("/api/midi/preset/save", post(save_preset))
+        .route("/api/midi/preset/load", post(load_preset))
+        .route("/api/midi/preset/delete", post(delete_preset))
         .route("/api/cdj/simulate", post(simulate_cdj))
         .route("/api/cdj/record", post(record_cdj))
         .route("/api/cdj/track/{key}", get(cdj_track))
@@ -136,6 +141,8 @@ struct MappingReq {
     page: Option<u32>,
     kind: Option<Kind>,
     relative: Option<Relative>,
+    /// Replaces the LED values (empty object = device defaults).
+    led: Option<mapping::LedValues>,
 }
 
 async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl IntoResponse {
@@ -161,6 +168,9 @@ async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl 
             if let Some(rel) = r.relative {
                 m.relative = rel;
             }
+            if let Some(led) = r.led {
+                m.led = led;
+            }
         }
         st.midi.rev += 1;
     });
@@ -168,6 +178,95 @@ async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl 
         (StatusCode::OK, "ok")
     } else {
         (StatusCode::NOT_FOUND, "no such mapping")
+    }
+}
+
+#[derive(Deserialize)]
+struct PortReq {
+    port: String,
+    enabled: bool,
+}
+
+/// Uses a MIDI controller (port) or switches it off, and saves the list to boothmate.toml.
+async fn set_port(Ax(app): Ax<Arc<App>>, Json(r): Json<PortReq>) -> impl IntoResponse {
+    let mut list = vec![];
+    app.update(|st| {
+        st.midi.disabled.retain(|p| p != &r.port);
+        if !r.enabled {
+            st.midi.disabled.push(r.port.clone());
+        }
+        if let Some(p) = st.midi.ports.iter_mut().find(|p| p.port == r.port) {
+            p.enabled = r.enabled;
+        }
+        list = st.midi.disabled.clone();
+    });
+    let value = toml::Value::Array(list.into_iter().map(toml::Value::String).collect());
+    match crate::config::save_value(&app.dir, "midi", "disabled", &value.to_string()) {
+        Ok(()) => (StatusCode::OK, "ok".to_string()),
+        Err(e) => {
+            crate::log::warn(&format!("settings: {e}"));
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Switched, but not saved: {e}"),
+            )
+        }
+    }
+}
+
+async fn list_presets(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
+    Json(crate::midi::preset::list(&app.dir))
+}
+
+#[derive(Deserialize)]
+struct PresetReq {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    file: String,
+    /// Device id (profile id or port name) to save from or load onto.
+    #[serde(default)]
+    device: String,
+    #[serde(default)]
+    replace: bool,
+}
+
+/// Saves the mappings of one controller as a preset in presets/.
+async fn save_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
+    let all = app.state.lock().unwrap().midi.mappings.clone();
+    match crate::midi::preset::save(&app.dir, &r.name, &r.device, &all) {
+        Ok(file) => {
+            crate::log::info(&format!("MIDI: saved preset {file}"));
+            (StatusCode::OK, file)
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, e),
+    }
+}
+
+/// Loads a preset onto a controller (adds, or replaces its mappings).
+async fn load_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
+    if r.device.is_empty() {
+        return (StatusCode::BAD_REQUEST, "pick a controller".to_string());
+    }
+    let preset = match crate::midi::preset::read(&app.dir, &r.file) {
+        Ok(p) => p,
+        Err(e) => return (StatusCode::BAD_REQUEST, e),
+    };
+    let mut n = 0;
+    app.update(|st| {
+        n = crate::midi::preset::apply(&preset, &r.device, r.replace, &mut st.midi.mappings);
+        st.midi.rev += 1;
+    });
+    crate::log::info(&format!(
+        "MIDI: loaded preset {} onto {} ({n} mappings)",
+        preset.name, r.device
+    ));
+    (StatusCode::OK, format!("{n} mappings loaded"))
+}
+
+async fn delete_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
+    match crate::midi::preset::delete(&app.dir, &r.file) {
+        Ok(()) => (StatusCode::OK, "ok".to_string()),
+        Err(e) => (StatusCode::BAD_REQUEST, e),
     }
 }
 
