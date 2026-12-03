@@ -22,8 +22,17 @@ fires a macro.
 - With TriggerOnSessionChange empty, `LoadShow` of the saved show did **not** start the plugin
   (port 9002 polled for 2 min).
 
+- **TriggerOnSessionChange = Yes** (an enum with the one value "Yes"; empty = off): `LoadShow` of
+  the saved show started the plugin about 1 s later, twice in a row. Set with
+  `CD Remote "DmxRemotes"`, `Set "Boothmate autostart" Property "TriggerOnSessionChange" "Yes"`,
+  `CD Root`. Set() from Lua worked over the gma3-mcp bridge too, but in one run of Boothmate's
+  setup it stayed empty, so the plugin uses the command line and reads it back.
+- From the plugin itself nothing works at load time: top-level code runs on import and on
+  `LoadShow` (it can write files), but `Cmd()` returns "Failed", `CmdIndirect()` is accepted and
+  never executed, and `Timer()` is accepted and never fires (3 s and 10 s).
+
 ## Open
 
-- Does TriggerOnSessionChange = Yes fire on `LoadShow` and on onPC start? Boothmate sets it.
+- onPC start (not only `LoadShow`) with TriggerOnSessionChange; a real console.
 - Multi-user sessions: the forum reports "Not Allowed" on some stations and no trigger when a
   non-master station loads the show (69603).

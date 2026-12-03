@@ -648,8 +648,17 @@ local function applyAutostart(changes)
     note("DMX remote: target Macro %d", n)
   end
   if not yes(display(rem, "Enabled")) then set(rem, "Enabled", "Yes"); note("DMX remote: enabled") end
+  -- This is what fires the remote when the show is loaded (an enum with the one value "Yes",
+  -- empty = off). Set with the command line, the form verified in onPC 2.5.1.1, then read back.
   if not yes(display(rem, "TriggerOnSessionChange")) then
-    set(rem, "TriggerOnSessionChange", "Yes"); note("DMX remote: Trigger On Session Change")
+    Cmd('CD Remote "DmxRemotes"')
+    Cmd(string.format('Set "%s" Property "TriggerOnSessionChange" "Yes"', AUTOSTART))
+    Cmd("CD Root")
+    if not yes(display(rem, "TriggerOnSessionChange")) then set(rem, "TriggerOnSessionChange", "Yes") end
+    if not yes(display(rem, "TriggerOnSessionChange")) then
+      error("could not set Trigger On Session Change on the DMX remote", 0)
+    end
+    note("DMX remote: Trigger On Session Change")
   end
   if not yes(display(coll, "Enabled")) then
     -- Switching the DMX remotes on fires the remote at once; this plugin then logs "already running".

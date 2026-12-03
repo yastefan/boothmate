@@ -131,6 +131,13 @@ end
 -- DMX remotes (ShowData().Remotes.DmxRemotes) for the autostart; created with the commands that
 -- work on onPC 2.5 (CD Remote "DmxRemotes", Store, Set ... Property, Assign Macro).
 local dmxRemotes = collection("DmxRemotes", "DmxRemote", { Enabled = "Yes", TriggerOnSessionChange = "" }, {})
+local remoteAppend = dmxRemotes.Append
+function dmxRemotes:Append()
+  local r = remoteAppend(self)
+  local plainSet = r.Set
+  function r:Set(p, v) if p ~= "TriggerOnSessionChange" then plainSet(self, p, v) end end
+  return r
+end
 dmxRemotes.Enabled = "No"
 local cdRemotes = false
 local runMacro -- set below; macros run after the plugin's frame, like on the console
@@ -158,6 +165,7 @@ Cmd = function(cmd)
     for _, r in ipairs(dmxRemotes.items) do
       if r.name == sn then
         for k, v in props:gmatch('"(%w+)" "?([^"%s]*)"?') do r[k] = v end
+        -- Like onPC 2.5.1.1 in one test: Set() from Lua did not stick, the command line does.
       end
     end
     return
