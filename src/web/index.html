@@ -166,6 +166,18 @@
   .ctl .chips { justify-content: flex-end; }
   @media (max-width: 760px) { .ctl { grid-template-columns: auto minmax(0, 1fr) auto; } .ctl .chips { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; } }
   .ctl .switch { min-width: 84px; }
+  table.sortable th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+  table.sortable th[data-sort]:hover { color: var(--text); }
+  table.sortable th[data-sort]::after { content: "\2195"; margin-left: 5px; opacity: .3; }
+  table.sortable th.asc::after { content: "\25B2"; opacity: .9; font-size: 10px; }
+  table.sortable th.desc::after { content: "\25BC"; opacity: .9; font-size: 10px; }
+  table.sortable th.asc, table.sortable th.desc { color: var(--text); }
+  #maps tr.hot td { background: #1d2d47; }
+  #maps tr.hot td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  #maps tr.hot { animation: hot .6s ease-out; }
+  @keyframes hot { from { filter: brightness(1.8); } }
+  .hotval { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chip.hot { background: var(--accent); color: #fff; }
   #map-area.learning { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
   button.big { min-height: 36px; padding: 0 20px; font-weight: 600; }
   button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
@@ -327,8 +339,8 @@
       <div class="tc" id="tc"></div>
     </div>
     <div class="card">
-      <div class="cardhead"><h2 id="maps-title">Mappings</h2></div>
-      <table><thead><tr><th>Controller</th><th>Control</th><th>Type</th><th>Executor</th><th>Page</th><th></th></tr></thead><tbody id="maps"></tbody></table>
+      <div class="cardhead"><h2 id="maps-title">Mappings</h2><span class="muted">Click a column to sort. The control moved last is highlighted.</span></div>
+      <table class="sortable"><thead id="maps-head"><tr><th data-sort="device">Controller</th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th></th></tr></thead><tbody id="maps"></tbody></table>
     </div>
   </section>
 
@@ -409,7 +421,8 @@ function tile({ top, right, name, cue, color, seq, value, exec, maps, row }) {
   if (row) cls.push("row" + row);
   if (seq) { if (seq.playback === "on") cls.push("on"); if (seq.playback === "paused") cls.push("paused"); if (seq.pressed) cls.push("pressed"); }
   if (exec != null && picking()) cls.push("pick");
-  const chips = (maps || []).map(m => `<span class="chip${m.page == null ? "" : " dim"}" title="${esc(m.device)}">${esc(m.control)}</span>`).join("");
+  const li = last && last.midi.last_input;
+  const chips = (maps || []).map(m => `<span class="chip${li && li.device === m.device && li.control === m.control ? " hot" : m.page == null ? "" : " dim"}" title="${esc(m.device)}">${esc(m.control)}</span>`).join("");
   return `<div class="${cls.join(" ")}"${exec != null ? ` data-exec="${exec}"` : ""}>
     <div class="swatch" style="${color ? `background:${esc(color)}` : ""}"></div>
     <div class="body">
@@ -649,8 +662,9 @@ function renderMidi(st) {
   $("last-input").textContent = li ? `Last MIDI: ${deviceName(st, li.device)} · ${li.control || ""} · ${li.msg} = ${li.value}` : "";
   $("map-area").classList.toggle("learning", !!l);
 
-  setHtml($("maps"), m.mappings.map((x, i) => `<tr>
-    <td>${esc(deviceName(st, x.device))}</td><td>${esc(x.control)}</td>
+  const li0 = m.last_input, isHot = x => li0 && x.device === li0.device && x.control === li0.control;
+  setHtml($("maps"), sortedMappings(st).map(([x, i]) => `<tr${isHot(x) ? ` class="hot"` : ""}>
+    <td>${esc(deviceName(st, x.device))}</td><td>${esc(x.control)}${isHot(x) ? `<span class="hotval" title="Last MIDI value (0-127)">${li0.value}</span>` : ""}</td>
     <td><select data-i="${i}" data-f="kind">${kinds.map(k => `<option${k === x.kind ? " selected" : ""}>${k}</option>`).join("")}</select>
       ${x.kind === "encoder" ? `<select data-i="${i}" data-f="relative">${rels.map(k => `<option${k === (x.relative || "signed-bit") ? " selected" : ""}>${k}</option>`).join("")}</select>` : ""}</td>
     <td>${x.exec}</td>
@@ -676,6 +690,33 @@ function renderMidi(st) {
     $(`tc-el${i}`).textContent = e.text || `Encoder ${i}`;
   }
 }
+
+// Mapping table sort: column and direction, kept per browser. Rows keep their index for edits.
+let mapSort = { key: null, dir: 1 };
+try { mapSort = JSON.parse(localStorage.getItem("boothmate.mapSort")) || mapSort; } catch (e) {}
+const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+function sortedMappings(st) {
+  const rows = st.midi.mappings.map((x, i) => [x, i]);
+  const k = mapSort.key;
+  if (k) {
+    const val = x => k === "device" ? deviceName(st, x.device) : k === "exec" ? String(x.exec) : k === "page" ? (x.page == null ? "" : String(x.page)) : String(x[k] ?? "");
+    rows.sort((a, b) => (natural.compare(val(a[0]), val(b[0])) || natural.compare(a[0].control, b[0].control) || a[1] - b[1]) * mapSort.dir);
+  }
+  document.querySelectorAll("#maps-head th[data-sort]").forEach(th => {
+    th.classList.toggle("asc", th.dataset.sort === k && mapSort.dir > 0);
+    th.classList.toggle("desc", th.dataset.sort === k && mapSort.dir < 0);
+  });
+  return rows;
+}
+$("maps-head").onclick = e => {
+  const th = e.target.closest("th[data-sort]");
+  if (!th) return;
+  // Ascending, descending, then back to the saved order.
+  const k = th.dataset.sort;
+  mapSort = mapSort.key !== k ? { key: k, dir: 1 } : mapSort.dir > 0 ? { key: k, dir: -1 } : { key: null, dir: 1 };
+  try { localStorage.setItem("boothmate.mapSort", JSON.stringify(mapSort)); } catch (e) {}
+  if (last) render(last);
+};
 
 function deviceName(st, id) {
   const d = st.midi.devices.find(d => d.id === id) || st.midi.ports.find(p => (p.profile || p.port) === id);
