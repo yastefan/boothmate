@@ -67,9 +67,14 @@
   .knob span { width: 38px; height: 38px; border-radius: 50%; background: var(--bg); display: grid; place-items: center; font-size: 11px; }
   .small { font-size: 11px; color: var(--muted); text-align: center; }
   /* Executor bar laid out like grandMA3: sections of 5 columns x 4 rows, row 4xx on top, 1xx at the bottom. */
-  .wing { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 14px 22px; align-items: start; }
-  .block { max-width: 100%; overflow-x: auto; }
-  .blabel { font-size: 11px; color: var(--muted); margin: 0 0 4px 2px; font-variant-numeric: tabular-nums; }
+  .wing { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+  /* Each section of 5 is its own framed well; neighbouring sections alternate in shade. */
+  .block { max-width: 100%; overflow-x: auto; background: #101216; border: 1px solid #2f3742; border-radius: 10px; padding: 6px 8px 8px; }
+  .block.alt { background: #181c24; border-color: #3a4351; }
+  .blabel { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; color: #d5dae0; margin: 0 2px 6px; font-variant-numeric: tabular-nums; }
+  .blabel span { font-weight: 400; color: var(--muted); }
+  .bgrid .tile:not(.slot) { background: #22262e; }
+  .block.alt .bgrid .tile:not(.slot) { background: #262b34; }
   .bgrid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(80px, 1fr)); gap: 6px; }
   .bgrid .tile { height: 106px; min-height: 0; }
   .bgrid .cue { min-height: 0; }
@@ -77,7 +82,9 @@
   .bgrid .name { font-size: 13px; }
   .bgrid .top span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 6px; }
   .bgrid .tile.row1 { height: 80px; }
-  .tile.slot { background: transparent; border-style: dashed; border-color: #23272e; }
+  .bgrid .tile.slot, .tile.slot { background: transparent; border-style: dashed; border-color: #262b33; }
+  .block.alt .tile.slot { border-color: #2f3540; }
+  .bgrid .tile.pick { border-color: var(--accent); } .bgrid .tile.pick:hover { background: #20283a; }
   .tile.slot .top { color: #4a515c; }
   .tile.slot.pick { border-color: var(--accent); }
   .knobval { margin-top: auto; height: 18px; display: flex; align-items: center; gap: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -111,7 +118,8 @@
   .dot.off { background: #5b6470; }
   .hdr-right { margin-left: auto; display: flex; gap: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .hdr-right b { color: var(--text); font-weight: 600; }
-  [data-panel] { display: none; } [data-panel].show { display: block; }
+  .stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  [data-panel] { display: none; } [data-panel].show { display: block; } [data-panel].stack.show { display: flex; }
   .badbox { background: #2c1517; border: 1px solid #6b2a2e; border-radius: 8px; padding: 8px 12px; }
   /* Status */
   .summary { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 12px; margin-bottom: 14px; }
@@ -132,11 +140,39 @@
   .cols { display: flex; flex-wrap: wrap; gap: 14px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
   .card.grow { flex: 999 1 480px; } .card.side { flex: 1 1 320px; }
-  .cardhead { display: flex; align-items: baseline; margin-bottom: 10px; } .cardhead h2 { margin: 0; } .cardhead a { margin-left: auto; font-size: 13px; color: #7cbcff; }
+  .cardhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 12px; min-height: 30px; }
+  .cardhead h2 { margin: 0; font-size: 13px; color: #c3c9d0; }
+  .cardhead a { margin-left: auto; font-size: 13px; color: #7cbcff; }
+  .cardhead > .muted { font-size: 13px; flex: 1 1 260px; }
+  .cardhead .right { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .card > :last-child { margin-bottom: 0; }
+  /* Settings cards: darker, with an accent edge, so they never look like the content below them. */
+  .card.set { background: #14171c; border-color: #262c35; border-left: 3px solid #3d5f93; }
+  .card.set .cardhead h2::before { content: "\2699\FE0E"; margin-right: 7px; color: #6f8fbf; font-size: 13px; }
+  .note:empty { display: none; }
+  .setcols { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+  .setcol { flex: 1 1 220px; min-width: 0; } .setcol.grow { flex: 3 1 440px; }
+  .setcol h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 0 0 8px; }
+  .setcol h3:not(:first-child) { margin-top: 16px; }
+  .setrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+  .opt { display: flex; gap: 8px; align-items: center; }
+  .small-l { font-size: 12px; margin: 4px 0 0 24px; }
+  .ctls { display: flex; flex-direction: column; gap: 6px; }
+  .ctl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  .ctl.off { background: transparent; border-style: dashed; }
+  .ctl.off .who b { color: var(--muted); }
+  .ctl .who { display: flex; flex-direction: column; min-width: 0; }
+  .ctl .who span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctl .chips { justify-content: flex-end; }
+  @media (max-width: 760px) { .ctl { grid-template-columns: auto minmax(0, 1fr) auto; } .ctl .chips { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; } }
+  .ctl .switch { min-width: 84px; }
+  #map-area.learning { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  button.big { min-height: 36px; padding: 0 20px; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
   .loglist { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
   .loglist div { display: flex; gap: 12px; } .loglist time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
   .loglist .warn { color: var(--warn); }
-  table.kv td:first-child { color: var(--muted); width: 180px; }
+  table.kv td:first-child { color: var(--muted); width: 130px; white-space: nowrap; }
   /* Live */
   #live.show { display: flex; flex-direction: column; gap: 14px; }
   .lv-wrap { display: flex; flex-wrap: wrap; gap: 14px; }
@@ -176,8 +212,6 @@
   .lv-health .dot { width: 12px; height: 12px; }
   .lv-health .msg { margin-left: auto; font-weight: 600; }
   @media (max-width: 700px) { header { position: static; } }
-  .modbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
-  .modbar h2 { margin: 0; }
   button.switch { min-height: 32px; padding: 0 14px; }
   button.switch.on { background: #1d3a2a; border-color: #2f6b47; color: #9ff0bf; }
   .checks { display: flex; flex-direction: column; gap: 6px; }
@@ -222,101 +256,133 @@
 
   <section data-panel="live" id="live"></section>
 
-  <section data-panel="cdj">
-    <div class="modbar">
-      <h2>DJ Link</h2>
-      <button id="cdj-on" class="switch" title="Off: no network sockets and no timers. Tempo link and timecode stop too.">On</button>
-      <span class="muted" id="cdj-off-note"></span>
-      <div class="bar" id="cdj-tools" style="margin-left: auto;">
-        <button id="cdj-rec" title="Record all DJ Link packets to logs/djlink-*.pcap, for Wireshark or boothmate --replay">Record</button>
-        <button id="cdj-sim" title="Two fake players and a mixer, to try this without CDJs">Simulator</button>
+  <section data-panel="cdj" class="stack">
+    <div class="card set">
+      <div class="cardhead">
+        <h2>DJ Link settings</h2>
+        <div class="right">
+          <button id="cdj-rec" title="Record all DJ Link packets to logs/djlink-*.pcap, for Wireshark or boothmate --replay">Record</button>
+          <button id="cdj-sim" title="Two fake players and a mixer, to try this without CDJs">Simulator</button>
+          <button id="cdj-on" class="switch" title="Off: no network sockets and no timers. Tempo link and timecode stop too.">DJ Link</button>
+        </div>
+      </div>
+      <p class="muted note" id="cdj-off-note"></p>
+      <div id="cdj-set">
+        <p class="muted" id="cdj-info" style="margin: 0;"></p>
+        <div class="setrow">
+          <button id="tc-on" class="switch" title="Experimental: send the CDJ playhead as Art-Net timecode (ArtTimeCode) to grandMA3. Stream 0 = tempo master, stream n = player n.">Timecode</button>
+          <span class="muted" id="tc-info"></span>
+        </div>
       </div>
     </div>
-    <div id="cdj-body">
-    <p class="muted" id="cdj-info" style="margin: 0 0 8px;"></p>
-    <div class="players" id="cdj-players"></div>
-    <h2 style="margin-top: 20px;">Timecode to grandMA3</h2>
-    <div class="bar">
-      <button id="tc-on" title="Experimental: send the CDJ playhead as Art-Net timecode (ArtTimeCode) to grandMA3. Stream 0 = tempo master, stream n = player n.">Timecode</button>
-      <span class="muted" id="tc-info"></span>
-    </div>
-    <div id="tempo-box" style="margin-top: 20px;">
-      <h2 id="tempo-title">Tempo to grandMA3</h2>
-      <p class="muted">Speed masters follow the BPM of the tempo master (or a fixed player) through the plugin. Beat actions press an executor key on beats, bars and phrases. Saved in <code>tempo.toml</code>.</p>
-      <p id="tempo-note" class="hint" hidden></p>
-      <table><thead><tr><th>Speed master</th><th>Follows</th><th>Factor</th><th title="FastSync of the phasers on this speed master, on the first beat of every 8-bar phrase">Phaser sync</th><th>BPM</th><th></th></tr></thead><tbody id="speed-rows"></tbody></table>
-      <p><button id="speed-add">Add speed master</button></p>
-      <table><thead><tr><th>On</th><th>Executor</th><th>Page</th><th>Beats of</th><th></th></tr></thead><tbody id="action-rows"></tbody></table>
-      <p><button id="action-add">Add beat action</button></p>
-    </div>
+    <div id="cdj-body" class="stack">
+      <div class="card">
+        <div class="cardhead"><h2>Players</h2></div>
+        <div class="players" id="cdj-players"></div>
+      </div>
+      <div class="card" id="tempo-box">
+        <div class="cardhead"><h2 id="tempo-title">Tempo to grandMA3</h2></div>
+        <p class="muted" style="margin-top: 0;">Speed masters follow the BPM of the tempo master (or a fixed player) through the plugin. Beat actions press an executor key on beats, bars and phrases. Saved in <code>tempo.toml</code>.</p>
+        <p id="tempo-note" class="hint" hidden></p>
+        <table><thead><tr><th>Speed master</th><th>Follows</th><th>Factor</th><th title="FastSync of the phasers on this speed master, on the first beat of every 8-bar phrase">Phaser sync</th><th>BPM</th><th></th></tr></thead><tbody id="speed-rows"></tbody></table>
+        <p><button id="speed-add">Add speed master</button></p>
+        <table><thead><tr><th>On</th><th>Executor</th><th>Page</th><th>Beats of</th><th></th></tr></thead><tbody id="action-rows"></tbody></table>
+        <p style="margin-bottom: 0;"><button id="action-add">Add beat action</button></p>
+      </div>
     </div>
   </section>
 
-  <section data-panel="mapping">
-    <div class="modbar">
-      <h2>MIDI</h2>
-      <button id="midi-on" class="switch" title="Off: no MIDI thread, no port scanning. Mappings stay.">On</button>
-      <span class="muted" id="midi-off-note"></span>
-      <button id="vc-on" class="switch" title="A controller in this page: 8 RGB buttons, 8 motor faders, 4 encoders. For trying mappings without hardware.">Virtual controller</button>
+  <section data-panel="mapping" class="stack">
+    <div class="card set">
+      <div class="cardhead">
+        <h2>MIDI settings</h2>
+        <div class="right"><button id="midi-on" class="switch" title="Off: no MIDI thread, no port scanning. Mappings stay.">MIDI</button></div>
+      </div>
+      <p class="muted note" id="midi-off-note"></p>
+      <div class="setcols" id="midi-settings">
+        <div class="setcol grow">
+          <h3>Controllers</h3>
+          <div id="ports" class="ctls"></div>
+        </div>
+        <div class="setcol">
+          <h3>Learn</h3>
+          <label class="opt"><input type="checkbox" id="follow" checked> New mappings follow the page</label>
+          <p class="muted small-l">Off: a new mapping stays on the page shown now.</p>
+          <h3>Executors</h3>
+          <label class="opt"><input type="checkbox" id="empty-rows" checked> Show empty rows</label>
+        </div>
+      </div>
     </div>
-    <div id="learnbar" hidden>
-      <div class="bar">
-        <button id="learn">Learn</button>
-        <label><input type="checkbox" id="follow" checked> new mappings follow the page</label>
-        <span id="devices" class="muted"></span>
+    <div class="card" id="map-area">
+      <div class="cardhead">
+        <h2 class="exec-title">Executors</h2>
+        <span class="muted" id="last-input"></span>
+        <div class="right"><button id="learn" class="big">Learn</button></div>
       </div>
       <p id="learn-hint" class="hint" hidden></p>
-      <p class="muted" id="last-input"></p>
+      <div class="wing exec-bar"></div>
     </div>
-    <div id="vc-box" hidden>
-      <p class="muted">Works like a real controller: press Learn, move a control here, then click an executor below. Buttons show the executor colour (bright = running), faders are motorised, drag the encoders up and down.</p>
+    <div class="card" id="vc-box" hidden>
+      <div class="cardhead"><h2>Virtual controller</h2><span class="muted">Works like a real controller: press Learn, move a control here, then click an executor. Buttons show the executor colour (bright = running), faders are motorised, drag the encoders up and down.</span></div>
       <div class="tc" id="tc"></div>
     </div>
-    <div class="bar" style="justify-content: space-between; margin-bottom: 8px;">
-      <h2 class="exec-title" style="margin: 0;">Executors</h2>
-      <label class="muted"><input type="checkbox" id="empty-rows" checked> show empty rows</label>
+    <div class="card">
+      <div class="cardhead"><h2 id="maps-title">Mappings</h2></div>
+      <table><thead><tr><th>Controller</th><th>Control</th><th>Type</th><th>Executor</th><th>Page</th><th></th></tr></thead><tbody id="maps"></tbody></table>
     </div>
-    <div class="wing exec-bar"></div>
-    <h2 id="maps-title" style="margin-top: 20px;">Mappings</h2>
-    <table><thead><tr><th>Device</th><th>Control</th><th>Type</th><th>Executor</th><th>Page</th><th></th></tr></thead><tbody id="maps"></tbody></table>
   </section>
 
 
-  <section data-panel="ma3">
-    <div class="bar" style="justify-content: space-between; margin-bottom: 8px;">
-      <h2 style="margin: 0;">Connection</h2>
-      <button id="resync" title="Ask the plugin to read the page again">Resync</button>
+  <section data-panel="ma3" class="stack">
+    <div class="cols">
+      <div class="card side">
+        <div class="cardhead"><h2>Connection</h2><div class="right"><button id="resync" title="Ask the plugin to read the page again">Resync</button></div></div>
+        <table class="kv" id="ma3-conn"></table>
+      </div>
+      <div class="card set grow">
+        <div class="cardhead">
+          <h2>Setup in grandMA3</h2>
+          <div class="right"><button id="setup-check">Check again</button><button id="setup-apply">Set up in grandMA3</button></div>
+        </div>
+        <p class="muted" style="margin-top: 0;">OSC lines Boothmate needs, and the Art-Net timecode input when timecode is on. "Set up" adds or fixes only these and never removes anything. Save the show in grandMA3 afterwards.</p>
+        <div id="setup-checks" class="checks"></div>
+        <p id="setup-msg" class="hint" hidden></p>
+      </div>
     </div>
-    <table class="kv" id="ma3-conn"></table>
-    <div class="bar" style="justify-content: space-between; margin: 20px 0 8px;">
-      <h2 style="margin: 0;">Setup in grandMA3</h2>
-      <div class="bar"><button id="setup-check">Check again</button><button id="setup-apply">Set up in grandMA3</button></div>
+    <div class="card set">
+      <div class="cardhead">
+        <h2>Plugin</h2>
+        <div class="right"><button id="plugin-update" title="The plugin writes the new files into the grandMA3 library and replaces itself through a macro">Update plugin in grandMA3</button></div>
+      </div>
+      <p id="plugin-ver" style="margin-top: 0;"></p>
+      <p id="plugin-update-msg" class="hint" hidden></p>
+      <table id="plugin-libs"></table>
+      <p class="muted">Then in grandMA3: open the Plugin pool, edit a free slot (or the old Boothmate plugin), press Import and pick <b>boothmate</b> from the library. Start it with <code>Plugin "boothmate"</code>; after an update, run it again.</p>
+      <p id="plugin-msg" class="hint" hidden></p>
     </div>
-    <p class="muted" style="margin-top: 0;">OSC lines Boothmate needs, and the Art-Net timecode input when timecode is on. "Set up" adds or fixes only these and never removes anything. Save the show in grandMA3 afterwards.</p>
-    <div id="setup-checks" class="checks"></div>
-    <p id="setup-msg" class="hint" hidden></p>
-    <div class="bar" style="justify-content: space-between; margin: 20px 0 8px;">
-      <h2 style="margin: 0;">Plugin</h2>
-      <button id="plugin-update" title="The plugin writes the new files into the grandMA3 library and replaces itself through a macro">Update plugin in grandMA3</button>
+    <div class="cols">
+      <div class="card grow">
+        <div class="cardhead"><h2>Other sequences (seen via OSC)</h2></div>
+        <div class="grid" id="sequences"></div>
+      </div>
+      <div class="card side">
+        <div class="cardhead"><h2>Masters</h2></div>
+        <div class="grid" id="masters"></div>
+      </div>
     </div>
-    <p id="plugin-ver" style="margin-top: 0;"></p>
-    <p id="plugin-update-msg" class="hint" hidden></p>
-    <table id="plugin-libs"></table>
-    <p class="muted">Then in grandMA3: open the Plugin pool, edit a free slot (or the old Boothmate plugin), press Import and pick <b>boothmate</b> from the library. Start it with <code>Plugin "boothmate"</code>; after an update, run it again.</p>
-    <p id="plugin-msg" class="hint" hidden></p>
-    <h2 style="margin-top: 20px;">Other sequences (seen via OSC)</h2>
-    <div class="grid" id="sequences"></div>
-    <h2 style="margin-top: 20px;">Masters</h2>
-    <div class="grid" id="masters"></div>
-    <details style="margin-top: 20px;">
-      <summary>Unknown OSC addresses</summary>
-      <div id="unknown"></div>
-    </details>
+    <div class="card">
+      <details>
+        <summary>Unknown OSC addresses</summary>
+        <div id="unknown"></div>
+      </details>
+    </div>
   </section>
 
-  <section data-panel="log">
-    <p class="muted">Since the start of Boothmate. The full log is in <code>logs/boothmate.log</code> next to the program.</p>
-    <div id="log" class="loglist"></div>
+  <section data-panel="log" class="stack">
+    <div class="card">
+      <div class="cardhead"><h2>Log</h2><span class="muted">Since the start of Boothmate. The full log is in <code>logs/boothmate.log</code> next to the program.</span></div>
+      <div id="log" class="loglist"></div>
+    </div>
   </section>
 </main>
 <script>
@@ -369,7 +435,7 @@ function executorBar(tiles) {
   return [...sections].sort((a, b) => a - b).map(b => {
     // Section 19 stands for the X keys: 291-298 above 191-198.
     const xkeys = b === 19, cols = xkeys ? range(91, 98) : range(b * 5 - 4, b * 5);
-    const label = xkeys ? "X keys" : `${cols[0]}\u2013${cols[4]}` + (b % 3 === 1 ? ` · wing ${(b + 2) / 3}` : "");
+    const label = xkeys ? "X keys" : `${cols[0]}\u2013${cols[4]}` + (b % 3 === 1 ? ` <span>wing ${(b + 2) / 3}</span>` : "");
     let cells = "";
     for (const r of showRows) {
       if (xkeys && r > 2) continue;
@@ -378,7 +444,7 @@ function executorBar(tiles) {
         cells += tiles.get(no) || `<div class="tile slot row${r}${picking() ? " pick" : ""}" data-exec="${no}"><div class="body"><div class="top"><span>${no}</span></div></div></div>`;
       }
     }
-    return `<div class="block"${xkeys ? ` style="grid-column: 1 / -1; max-width: 780px"` : ""}><div class="blabel">${label}</div><div class="bgrid" style="--cols:${cols.length}">${cells}</div></div>`;
+    return `<div class="block${b % 2 ? "" : " alt"}"${xkeys ? ` style="grid-column: 1 / -1; max-width: 780px"` : ""}><div class="blabel">${label}</div><div class="bgrid" style="--cols:${cols.length}">${cells}</div></div>`;
   }).join("");
 }
 
@@ -451,8 +517,9 @@ function renderCdj(st) {
   $("cdj-sim").classList.toggle("active", c.simulator);
   $("cdj-rec").classList.toggle("active", !!c.recording);
   const tc = st.timecode;
-  $("tc-on").classList.toggle("active", tc.on);
-  $("tc-info").textContent = !tc.on ? "Art-Net timecode off"
+  $("tc-on").classList.toggle("on", tc.on);
+  $("tc-on").textContent = tc.on ? "Timecode: on" : "Timecode: off";
+  $("tc-info").textContent = !tc.on ? "Experimental: CDJ playhead as Art-Net timecode to grandMA3"
     : tc.error ? tc.error
     : tc.streams.length ? `to ${tc.target}: ` + tc.streams.map(x => `stream ${x.id} (player ${x.player}) ${x.tc}${x.estimated ? " ~" : ""}`).join(" · ")
     : `to ${tc.target}: waiting for a playing player`;
@@ -568,10 +635,8 @@ function renderMidi(st) {
   const m = st.midi, l = m.learn;
   $("learn").classList.toggle("active", !!l);
   $("learn").textContent = l ? "Stop learning" : "Learn";
-  const devs = m.devices.filter(d => d.port !== "test");
-  $("devices").textContent = devs.length
-    ? "Controllers: " + devs.map(d => d.name + (d.profile ? "" : " (no profile)") + (d.output ? "" : " (no feedback port)")).join(", ")
-    : "No MIDI controller connected";
+  renderPorts(st);
+  $("learn").disabled = !st.modules.midi;
   const hint = $("learn-hint");
   hint.hidden = !l && !m.error;
   if (l) {
@@ -582,6 +647,7 @@ function renderMidi(st) {
   } else if (m.error) hint.textContent = m.error;
   const li = m.last_input;
   $("last-input").textContent = li ? `Last MIDI: ${deviceName(st, li.device)} · ${li.control || ""} · ${li.msg} = ${li.value}` : "";
+  $("map-area").classList.toggle("learning", !!l);
 
   setHtml($("maps"), m.mappings.map((x, i) => `<tr>
     <td>${esc(deviceName(st, x.device))}</td><td>${esc(x.control)}</td>
@@ -612,9 +678,48 @@ function renderMidi(st) {
 }
 
 function deviceName(st, id) {
-  const d = st.midi.devices.find(d => d.id === id);
-  return id === "test" ? "Test controller" : d ? d.name : id;
+  const d = st.midi.devices.find(d => d.id === id) || st.midi.ports.find(p => (p.profile || p.port) === id);
+  return id === "test" ? "Virtual controller" : d ? d.name : id;
 }
+
+// The controllers Boothmate sees, each switchable, plus mapped controllers that are not plugged in.
+const portId = p => p.profile || p.port;
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function renderPorts(st) {
+  const m = st.midi, count = id => m.mappings.filter(x => x.device === id).length;
+  const row = ({ key, name, sub, level, chips, on, attr }) => `<div class="ctl${on ? "" : " off"}"${key ? ` title="${esc(key)}"` : ""}>
+      <span class="dot ${level}"></span><div class="who"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div>
+      <div class="chips">${chips.join("")}</div>
+      ${attr ? `<button class="switch${on ? " on" : ""}" ${attr}>${on ? "In use" : "Off"}</button>` : ""}</div>`;
+  if (!st.modules.midi) { setHtml($("ports"), ""); return; }
+  const rows = m.ports.map(p => {
+    const n = count(portId(p)), virt = p.port === "Boothmate (virtual)";
+    const chips = [];
+    if (virt) chips.push(`<span class="chip dim">for software on this computer</span>`);
+    else chips.push(p.profile ? `<span class="chip ok" title="Profile ${esc(p.profile)}">profile</span>` : `<span class="chip dim" title="No profile in devices/: notes and CCs as they come">generic</span>`);
+    if (!virt) chips.push(p.output ? `<span class="chip ok">LED feedback</span>` : `<span class="chip dim">no feedback port</span>`);
+    if (n) chips.push(`<span class="chip">${plural(n, "mapping")}</span>`);
+    return row({ name: virt ? "Boothmate virtual port" : p.name, sub: p.name !== p.port || virt ? p.port : "", level: p.enabled ? "ok" : "off", chips, on: p.enabled,
+      attr: `data-port="${esc(p.port)}" data-on="${p.enabled ? 1 : 0}"` });
+  });
+  // Mapped, but not plugged in.
+  const seen = new Set(m.ports.flatMap(p => [p.port, p.name, portId(p)]));
+  for (const id of new Set(m.mappings.map(x => x.device))) {
+    if (id === "test" || seen.has(id)) continue;
+    rows.push(row({ name: id, sub: "Not connected. Boothmate looks for it every 2 seconds.", level: "bad", chips: [`<span class="chip">${plural(count(id), "mapping")}</span>`], on: true }));
+  }
+  const vc = st.modules.virtual_controller, vn = count("test");
+  rows.push(row({ name: "Virtual controller", sub: "On this page: 8 buttons, 8 motor faders, 4 encoders, for trying mappings without hardware", level: vc ? "ok" : "off",
+    chips: vn ? [`<span class="chip">${plural(vn, "mapping")}</span>`] : [], on: vc, attr: `data-vc="1"` }));
+  if (!m.ports.length) rows.unshift(`<div class="muted" style="padding: 4px 2px;">No MIDI controller found. Plug one in: Boothmate looks every 2 seconds.</div>`);
+  setHtml($("ports"), rows.join(""));
+}
+$("ports").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.vc) toggle("virtual_controller")();
+  else if (b.dataset.port != null) post("/api/midi/port", { port: b.dataset.port, enabled: b.dataset.on !== "1" });
+};
 
 const send = bytes => post("/api/midi/test", { bytes });
 
@@ -668,7 +773,6 @@ function showTab(t) {
   tab = t;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("sel", b.dataset.tab === t));
   document.querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("show", p.dataset.panel === t));
-  $("learnbar").hidden = t !== "mapping" || !(last && last.modules.midi);
   try { localStorage.setItem("boothmate.tab", t); } catch (e) {}
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   if (t === "ma3") { loadPlugin(); if (last && last.ma3_setup.supported) setupReq(false); }
@@ -681,18 +785,16 @@ window.onhashchange = () => showTab(location.hash.slice(1));
 function renderModules(st) {
   const mo = st.modules;
   const sw = (id, on, label) => { $(id).classList.toggle("on", on); $(id).textContent = label + (on ? ": on" : ": off"); };
-  sw("cdj-on", mo.cdj, "DJ Link"); sw("midi-on", mo.midi, "MIDI"); sw("vc-on", mo.virtual_controller, "Virtual controller");
-  $("cdj-body").hidden = $("cdj-tools").hidden = !mo.cdj;
+  sw("cdj-on", mo.cdj, "DJ Link"); sw("midi-on", mo.midi, "MIDI");
+  $("cdj-body").hidden = $("cdj-set").hidden = $("cdj-rec").hidden = $("cdj-sim").hidden = !mo.cdj;
   $("cdj-off-note").textContent = mo.cdj ? "" : "Switched off: no network sockets, no timers. Tempo link and timecode pause.";
   $("midi-off-note").textContent = mo.midi ? "" : "Switched off: no MIDI thread, no port scanning. Mappings stay.";
-  $("vc-on").hidden = !mo.midi;
+  $("midi-settings").hidden = !mo.midi;
   $("vc-box").hidden = !(mo.midi && mo.virtual_controller);
-  $("learnbar").hidden = tab !== "mapping" || !mo.midi;
 }
 const toggle = key => () => last && post("/api/modules", { [key]: !last.modules[key] });
 $("cdj-on").onclick = toggle("cdj");
 $("midi-on").onclick = toggle("midi");
-$("vc-on").onclick = toggle("virtual_controller");
 
 // Health: one entry per connection, shared by the status tab, the tab dots and the live view. -----
 const RANK = { off: 0, ok: 1, warn: 2, bad: 3 };
@@ -722,7 +824,8 @@ function health(st) {
   if (failed.length) out.push({ key: "setup", name: "grandMA3 setup", tab: "ma3", level: "warn", detail: failed.map(k => k.label + ": " + k.detail).join(" · "), hint: "Fix it with Set up in grandMA3 (grandMA3 tab)." });
   out.push({ key: "oscout", name: "OSC to grandMA3", tab: "ma3", level: "off", detail: c.osc_send || "–", hint: "Keys and faders go here: an OSC line with Receive = Yes. Not checked." });
   const devs = m.devices.filter(d => d.port !== "test");
-  const known = id => id === "test" || m.devices.some(d => d.id === id || d.name === id || d.port === id);
+  const known = id => id === "test" || m.devices.some(d => d.id === id || d.name === id || d.port === id)
+    || m.ports.some(p => !p.enabled && (portId(p) === id || p.port === id || p.name === id));
   const missing = [...new Set(m.mappings.map(x => x.device).filter(id => !known(id)))];
   out.push(!st.modules.midi
     ? { key: "midi", name: "MIDI", tab: "mapping", level: "off", detail: "Switched off", hint: `${m.mappings.length} mappings kept` }
@@ -731,7 +834,7 @@ function health(st) {
     : m.error
       ? { key: "midi", name: "MIDI", tab: "mapping", level: "warn", detail: m.error, hint: "" }
       : devs.length
-        ? { key: "midi", name: "MIDI", tab: "mapping", level: "ok", detail: devs.map(d => d.name).join(", "), hint: `${m.mappings.length} mappings` }
+        ? { key: "midi", name: "MIDI", tab: "mapping", level: "ok", detail: devs.map(d => d.name).join(", "), hint: `${m.mappings.length} mappings` + (m.ports.some(p => !p.enabled) ? ` · ${m.ports.filter(p => !p.enabled).length} controller(s) switched off` : "") }
         : { key: "midi", name: "MIDI", tab: "mapping", level: "off", detail: "No controller connected", hint: m.mappings.length ? `${m.mappings.length} mappings (test controller)` : "Nothing mapped yet" });
   const cdevs = Object.values(cdj.devices), players = cdevs.filter(d => d.kind !== "mixer");
   const mas = cdj.master != null ? cdj.devices[cdj.master] : null;

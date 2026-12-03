@@ -54,6 +54,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/midi/assign", post(assign))
         .route("/api/midi/mapping", post(edit_mapping))
         .route("/api/midi/test", post(test_midi))
+        .route("/api/midi/port", post(set_port))
         .route("/api/cdj/simulate", post(simulate_cdj))
         .route("/api/cdj/record", post(record_cdj))
         .route("/api/cdj/track/{key}", get(cdj_track))
@@ -168,6 +169,38 @@ async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl 
         (StatusCode::OK, "ok")
     } else {
         (StatusCode::NOT_FOUND, "no such mapping")
+    }
+}
+
+#[derive(Deserialize)]
+struct PortReq {
+    port: String,
+    enabled: bool,
+}
+
+/// Uses a MIDI controller (port) or switches it off, and saves the list to boothmate.toml.
+async fn set_port(Ax(app): Ax<Arc<App>>, Json(r): Json<PortReq>) -> impl IntoResponse {
+    let mut list = vec![];
+    app.update(|st| {
+        st.midi.disabled.retain(|p| p != &r.port);
+        if !r.enabled {
+            st.midi.disabled.push(r.port.clone());
+        }
+        if let Some(p) = st.midi.ports.iter_mut().find(|p| p.port == r.port) {
+            p.enabled = r.enabled;
+        }
+        list = st.midi.disabled.clone();
+    });
+    let value = toml::Value::Array(list.into_iter().map(toml::Value::String).collect());
+    match crate::config::save_value(&app.dir, "midi", "disabled", &value.to_string()) {
+        Ok(()) => (StatusCode::OK, "ok".to_string()),
+        Err(e) => {
+            crate::log::warn(&format!("settings: {e}"));
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Switched, but not saved: {e}"),
+            )
+        }
     }
 }
 

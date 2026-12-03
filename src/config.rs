@@ -32,8 +32,10 @@ enabled = true
 virtual_controller = false
 # macOS: offer a virtual MIDI port "Boothmate" for software controllers.
 virtual_port = true
-# MIDI ports to leave alone (parts of the name), e.g. ["IAC", "Network"].
+# MIDI ports to leave alone (parts of the name), e.g. ["IAC", "Network"]. Hidden in the web UI.
 ignore = []
+# Controllers switched off in the web UI (full port names). They stay listed there.
+disabled = []
 
 [cdj]
 # Pioneer Pro DJ Link, read-only: finds CDJs and mixers on the network and reads tempo and beats.
@@ -122,6 +124,7 @@ pub struct Midi {
     pub virtual_controller: bool,
     pub virtual_port: bool,
     pub ignore: Vec<String>,
+    pub disabled: Vec<String>,
 }
 
 impl Default for Midi {
@@ -131,6 +134,7 @@ impl Default for Midi {
             virtual_controller: false,
             virtual_port: true,
             ignore: vec![],
+            disabled: vec![],
         }
     }
 }
@@ -304,5 +308,18 @@ mod edit_tests {
     fn default_config_parses() {
         let c: Config = toml::from_str(DEFAULT_CONFIG).unwrap();
         assert!(c.midi.enabled && !c.midi.virtual_controller && c.cdj.enabled);
+        assert!(c.midi.disabled.is_empty());
+    }
+
+    #[test]
+    fn set_value_writes_disabled_ports() {
+        let list = vec![
+            "APC mini mk2 \"A\"".to_string(),
+            "Boothmate (virtual)".to_string(),
+        ];
+        let value = toml::Value::Array(list.iter().cloned().map(toml::Value::String).collect());
+        let out = set_value(DEFAULT_CONFIG, "midi", "disabled", &value.to_string());
+        let c: Config = toml::from_str(&out).unwrap();
+        assert_eq!(c.midi.disabled, list);
     }
 }

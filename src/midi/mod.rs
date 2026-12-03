@@ -66,16 +66,21 @@ struct Device {
     sent: HashMap<String, Vec<Vec<u8>>>,
 }
 
+/// The device profile for a port, if one matches.
+fn profile_for(port: &str, profiles: &[DeviceProfile]) -> Option<DeviceProfile> {
+    if port == TEST_PORT {
+        profiles.iter().find(|p| p.id == TEST_ID).cloned()
+    } else {
+        profiles
+            .iter()
+            .find(|p| p.id != TEST_ID && p.matches_port(port))
+            .cloned()
+    }
+}
+
 impl Device {
     fn new(port: &str, profiles: &[DeviceProfile]) -> Self {
-        let profile = if port == TEST_PORT {
-            profiles.iter().find(|p| p.id == TEST_ID).cloned()
-        } else {
-            profiles
-                .iter()
-                .find(|p| p.id != TEST_ID && p.matches_port(port))
-                .cloned()
-        };
+        let profile = profile_for(port, profiles);
         Device {
             id: profile
                 .as_ref()
@@ -101,14 +106,20 @@ impl Device {
 /// Runs MIDI while it is switched on. Switching it off drops the running part, which ends the
 /// port thread and closes all ports. Mappings stay.
 pub async fn run(app: Arc<App>, mut test_rx: mpsc::UnboundedReceiver<Vec<u8>>) {
-    app.update(|st| st.midi.mappings = load_mappings(&app.dir));
+    app.update(|st| {
+        st.midi.mappings = load_mappings(&app.dir);
+        st.midi.disabled = app.config.midi.disabled.clone();
+    });
     let mut first = true;
     loop {
         if !app.modules.borrow().midi {
             if first {
                 crate::log::info("MIDI: off");
             }
-            app.update(|st| st.midi.devices.clear());
+            app.update(|st| {
+                st.midi.devices.clear();
+                st.midi.ports.clear();
+            });
             tokio::select! {
                 _ = app.wait_modules(|m| m.midi) => {}
                 // Drop test controller input while off.
@@ -123,6 +134,7 @@ pub async fn run(app: Arc<App>, mut test_rx: mpsc::UnboundedReceiver<Vec<u8>>) {
         crate::log::info("MIDI: switched off");
         app.update(|st| {
             st.midi.devices.clear();
+            st.midi.ports.clear();
             st.midi.learn = None;
             st.midi.last_input = None;
             st.midi.error = None;
@@ -140,13 +152,17 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
             .collect::<Vec<_>>()
             .join(", ")
     ));
-    let mut saved_rev = app.state.lock().unwrap().midi.rev;
+    let (mut saved_rev, mut sent_disabled) = {
+        let st = app.state.lock().unwrap();
+        (st.midi.rev, st.midi.disabled.clone())
+    };
 
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
     let cmd = ports::spawn(
         ports::Options {
             virtual_port: app.config.midi.virtual_port,
             ignore: app.config.midi.ignore.clone(),
+            disabled: sent_disabled.clone(),
             patterns: profiles.iter().flat_map(|p| p.ports.clone()).collect(),
         },
         ev_tx,
@@ -168,12 +184,13 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
                     }
                 }
                 ports::Event::Ports(list) => {
-                    devices.retain(|k, _| k == TEST_PORT || list.iter().any(|(n, _)| n == k));
-                    for (name, out) in list {
-                        let d = devices.entry(name.clone()).or_insert_with(|| Device::new(&name, &profiles));
-                        d.output = out;
+                    devices.retain(|k, _| k == TEST_PORT || list.iter().any(|p| p.open && &p.name == k));
+                    for p in list.iter().filter(|p| p.open) {
+                        let d = devices.entry(p.name.clone()).or_insert_with(|| Device::new(&p.name, &profiles));
+                        d.output = p.output;
                     }
                     publish_devices(&app, &devices);
+                    publish_ports(&app, &list, &profiles);
                 }
                 ports::Event::OutputConnected(port) => {
                     if let Some(d) = devices.get_mut(&port) {
@@ -199,7 +216,14 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
             r = modules.changed() => if r.is_err() { return } else { publish_devices(&app, &devices) },
             _ = tick.tick() => {}
         }
-        let rev = app.state.lock().unwrap().midi.rev;
+        let (rev, disabled) = {
+            let st = app.state.lock().unwrap();
+            (st.midi.rev, st.midi.disabled.clone())
+        };
+        if disabled != sent_disabled {
+            let _ = cmd.send(ports::Cmd::SetDisabled(disabled.clone()));
+            sent_disabled = disabled;
+        }
         if rev != saved_rev {
             let m = app.state.lock().unwrap().midi.mappings.clone();
             save_mappings(&app.dir, &m);
@@ -227,6 +251,26 @@ fn publish_devices(app: &App, devices: &BTreeMap<String, Device>) {
         })
         .collect();
     app.update(|st| st.midi.devices = list);
+}
+
+fn publish_ports(app: &App, list: &[ports::PortStatus], profiles: &[DeviceProfile]) {
+    let ports = list
+        .iter()
+        .map(|p| {
+            let profile = profile_for(&p.name, profiles);
+            mapping::PortInfo {
+                port: p.name.clone(),
+                name: profile
+                    .as_ref()
+                    .map(|x| x.name.clone())
+                    .unwrap_or_else(|| p.name.clone()),
+                profile: profile.map(|x| x.id),
+                enabled: p.enabled,
+                output: p.output,
+            }
+        })
+        .collect();
+    app.update(|st| st.midi.ports = ports);
 }
 
 fn handle_input(app: &App, d: &mut Device, bytes: &[u8]) {
