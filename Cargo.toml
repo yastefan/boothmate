@@ -28,9 +28,21 @@ tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.58", default-features = false, features = ["os-webview"] }
 # Tray icon (menu bar icon on macOS); its menu crate (muda) also builds the macOS app menu.
 tray-icon = { version = "0.27", default-features = false }
+# Decodes the embedded app and tray icons (already used by tray-icon).
+png = "0.18"
+
+# Dock icon while the window is open (no .app bundle, Boothmate runs from the stick).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Registry"] }
+
+# Icon of boothmate-win.exe in Explorer.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
 
 [profile.release]
 lto = true

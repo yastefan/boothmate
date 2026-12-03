@@ -81,11 +81,14 @@ fn run_inner(
         use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
         event_loop.set_activation_policy(ActivationPolicy::Accessory);
     }
+    #[cfg(target_os = "macos")]
+    icon::set_dock_icon();
     let window = WindowBuilder::new()
         .with_title("Boothmate")
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(420.0, 360.0))
         .with_visible(!background)
+        .with_window_icon(icon::window())
         .build(&event_loop)
         .unwrap_or_else(|e| fatal(&format!("cannot open window: {e}")));
 
@@ -496,29 +499,70 @@ mod tray {
         }
     }
 
-    /// Three fader tracks with their knobs at different heights. macOS: black template
-    /// image (the system colors it for light and dark menu bars). Windows: light tracks with
-    /// Boothmate's accent color, readable on dark and light task bars.
+    /// The spotlight logo. macOS: black template image (the system colors it for light and
+    /// dark menu bars). Windows: the small colored app icon, readable on any task bar.
     fn icon() -> Result<Icon, String> {
-        const N: usize = 32;
-        let (track, knob): ([u8; 4], [u8; 4]) = if cfg!(target_os = "macos") {
-            ([0, 0, 0, 150], [0, 0, 0, 255])
-        } else {
-            ([160, 164, 172, 255], [255, 107, 94, 255])
+        #[cfg(target_os = "macos")]
+        let png = super::icon::TRAY_TEMPLATE;
+        #[cfg(windows)]
+        let png = super::icon::APP_SMALL;
+        let (rgba, w, h) = super::icon::decode(png)?;
+        Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())
+    }
+}
+
+mod icon {
+    //! Boothmate's logo (spotlight with a beat in its beam). Sources: assets/icon/*.svg,
+    //! the PNGs and the .ico are rendered from them.
+
+    /// App icon, 512 px: window icon on Windows, Dock icon on macOS.
+    pub const APP: &[u8] = include_bytes!("../assets/icon/boothmate-512.png");
+    /// App icon, 32 px: Windows tray.
+    #[cfg(windows)]
+    pub const APP_SMALL: &[u8] = include_bytes!("../assets/icon/boothmate-32.png");
+    /// Black glyph on transparent, 44 px (22 pt menu bar at 2x): macOS template image.
+    #[cfg(target_os = "macos")]
+    pub const TRAY_TEMPLATE: &[u8] = include_bytes!("../assets/icon/boothmate-tray-44.png");
+
+    /// PNG to RGBA pixels, width, height.
+    pub fn decode(data: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
+        let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+        let mut buf = vec![0; reader.output_buffer_size().ok_or("icon too large")?];
+        let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+        buf.truncate(info.buffer_size());
+        let rgba = match info.color_type {
+            png::ColorType::Rgba => buf,
+            png::ColorType::Rgb => buf
+                .chunks(3)
+                .flat_map(|p| [p[0], p[1], p[2], 255])
+                .collect(),
+            other => return Err(format!("unsupported icon format {other:?}")),
         };
-        let mut px = vec![0u8; N * N * 4];
-        let mut fill = |x0: usize, y0: usize, w: usize, h: usize, c: [u8; 4]| {
-            for y in y0..(y0 + h).min(N) {
-                for x in x0..(x0 + w).min(N) {
-                    px[(y * N + x) * 4..][..4].copy_from_slice(&c);
-                }
-            }
+        Ok((rgba, info.width, info.height))
+    }
+
+    /// Window icon (title bar and task bar on Windows; macOS ignores it).
+    pub fn window() -> Option<tao::window::Icon> {
+        let (rgba, w, h) = decode(APP).ok()?;
+        tao::window::Icon::from_rgba(rgba, w, h).ok()
+    }
+
+    /// Dock and app switcher icon. Without an .app bundle macOS would show a generic one.
+    #[cfg(target_os = "macos")]
+    pub fn set_dock_icon() {
+        use objc2::{AllocAnyThread, MainThreadMarker};
+        use objc2_app_kit::{NSApplication, NSImage};
+        use objc2_foundation::NSData;
+
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
         };
-        for (i, knob_y) in [6usize, 17, 11].into_iter().enumerate() {
-            let cx = 6 + i * 10;
-            fill(cx - 1, 2, 3, 28, track);
-            fill(cx - 4, knob_y, 9, 7, knob);
+        let data = NSData::with_bytes(APP);
+        if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
+            // Safety: called on the main thread with a valid image.
+            unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
         }
-        Icon::from_rgba(px, N as u32, N as u32).map_err(|e| e.to_string())
     }
 }
