@@ -128,6 +128,11 @@ ObjectList = function(ref)
   local n = tonumber(ref:match("^Macro (%d+)$"))
   return { n and macroNo(n) or nil }
 end
+-- DMX remotes (ShowData().Remotes.DmxRemotes) for the autostart; created with the commands that
+-- work on onPC 2.5 (CD Remote "DmxRemotes", Store, Set ... Property, Assign Macro).
+local dmxRemotes = collection("DmxRemotes", "DmxRemote", { Enabled = "Yes", TriggerOnSessionChange = "" }, {})
+dmxRemotes.Enabled = "No"
+local cdRemotes = false
 local runMacro -- set below; macros run after the plugin's frame, like on the console
 Cmd = function(cmd)
   print("fake-ma3: Cmd " .. cmd)
@@ -144,11 +149,33 @@ Cmd = function(cmd)
   if mn then local m = macroNo(tonumber(mn)); m.lines[tonumber(ln)] = macroLine(); return end
   n = tonumber(cmd:match("^Delete Macro (%d+) /NoConfirmation$"))
   if n then local _, i = macroNo(n); if i then table.remove(macros.items, i) end; return end
+  if cmd == 'CD Remote "DmxRemotes"' then cdRemotes = true; return end
+  if cmd == "CD Root" then cdRemotes = false; return end
+  local rn = cmd:match('^Store "([^"]+)"$')
+  if rn and cdRemotes then local r = dmxRemotes:Append(); r.name = rn; return end
+  local sn, props = cmd:match('^Set "([^"]+)" Property (.*)$')
+  if sn and cdRemotes then
+    for _, r in ipairs(dmxRemotes.items) do
+      if r.name == sn then
+        for k, v in props:gmatch('"(%w+)" "?([^"%s]*)"?') do r[k] = v end
+      end
+    end
+    return
+  end
+  local an, at = cmd:match('^Assign Macro (%d+) At "([^"]+)"$')
+  if an and cdRemotes then
+    for _, r in ipairs(dmxRemotes.items) do
+      if r.name == at then local m = macroNo(tonumber(an)); r.Target = m and m.name end
+    end
+    return
+  end
   n = tonumber(cmd:match("^Go%+ Macro (%d+)$"))
   if n then runMacro(macroNo(n)) end
 end
 DataPool = function() return { Sequences = object("Pool", "14.14.1.7", {}), Macros = macros } end
-ShowData = function() return { Appearances = object("Pool", "14.6", {}), OSCBase = oscBase } end
+ShowData = function()
+  return { Appearances = object("Pool", "14.6", {}), OSCBase = oscBase, Remotes = { DmxRemotes = dmxRemotes } }
+end
 Version = function() return "2.5.1.1" end
 Printf = function(s) print(s) end
 Enums = { Roles = { Display = 1 } }

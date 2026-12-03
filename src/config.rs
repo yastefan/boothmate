@@ -149,6 +149,8 @@ pub struct Plugin {
     pub host: String,
     pub port: u16,
     pub token: String,
+    /// "Set up in grandMA3" also makes the show start the plugin when it is loaded.
+    pub autostart: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -181,6 +183,7 @@ impl Default for Plugin {
             host: "127.0.0.1".into(),
             port: 9002,
             token: String::new(),
+            autostart: true,
         }
     }
 }

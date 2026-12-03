@@ -200,6 +200,32 @@ pub struct ArtnetSetup {
     pub timecode: Vec<TcRow>,
 }
 
+/// The show's autostart: a macro that starts the plugin and a DMX remote that fires it when the
+/// show is loaded (plugin 0.5.0+).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
+pub struct Autostart {
+    /// Everything is in place.
+    #[serde(default)]
+    pub ok: bool,
+    /// The command the macro should hold.
+    #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default, rename = "macro")]
+    pub macro_no: Option<u32>,
+    #[serde(default)]
+    pub macro_command: Option<String>,
+    #[serde(default)]
+    pub remote: bool,
+    #[serde(default)]
+    pub remotes_enabled: bool,
+    #[serde(default)]
+    pub remote_enabled: bool,
+    #[serde(default)]
+    pub on_load: bool,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
 /// What the plugin reported.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Report {
@@ -207,6 +233,9 @@ pub struct Report {
     pub osc: Option<OscSetup>,
     #[serde(default)]
     pub artnet: Option<ArtnetSetup>,
+    /// Missing with plugins before 0.5.0.
+    #[serde(default)]
+    pub autostart: Option<Autostart>,
     #[serde(default)]
     pub changes: Vec<String>,
 }
@@ -221,6 +250,8 @@ pub struct Needs {
     pub prefix: String,
     /// Art-Net timecode stream to receive (when timecode is on).
     pub timecode_stream: Option<u32>,
+    /// The show starts the plugin when it is loaded.
+    pub autostart: bool,
 }
 
 fn split_addr(a: &str) -> Option<(String, u32)> {
@@ -239,6 +270,7 @@ pub fn needs(cfg: &crate::config::Config, timecode_on: bool) -> Needs {
         osc_in: split_addr(&cfg.osc.send).map(|(_, p)| p),
         prefix: cfg.osc.prefix.clone(),
         timecode_stream: timecode_on.then_some(0),
+        autostart: cfg.plugin.autostart,
     }
 }
 
@@ -356,7 +388,48 @@ pub fn checks(r: &Report, n: &Needs) -> Vec<Check> {
             }
         });
     }
+    if n.autostart {
+        // Plugins before 0.5.0 do not report it: no warning, the plugin update offers it.
+        if let Some(a) = &r.autostart {
+            out.push(autostart_check(a));
+        }
+    }
     out
+}
+
+fn autostart_check(a: &Autostart) -> Check {
+    let label = "Plugin starts with the show";
+    let detail = if let Some(e) = &a.error {
+        format!("cannot read it: {e}")
+    } else if a.ok {
+        format!(
+            "Macro {} \"Boothmate autostart\", DMX remote on show load",
+            a.macro_no.unwrap_or(0)
+        )
+    } else if a.macro_no.is_none() && !a.remote {
+        "no autostart macro and DMX remote".into()
+    } else if a.macro_no.is_none() {
+        "the autostart macro is missing".into()
+    } else if a.macro_command != a.command {
+        format!(
+            "the macro runs {}, expected {}",
+            a.macro_command.as_deref().unwrap_or("nothing"),
+            a.command.as_deref().unwrap_or("?")
+        )
+    } else if !a.remote {
+        "the DMX remote \"Boothmate autostart\" is missing".into()
+    } else if !a.remotes_enabled {
+        "DMX remotes are switched off".into()
+    } else if !a.remote_enabled {
+        "the DMX remote is switched off".into()
+    } else {
+        "the DMX remote is not set to fire on show load".into()
+    };
+    Check {
+        label: label.into(),
+        ok: a.ok && a.error.is_none(),
+        detail,
+    }
 }
 
 /// The `setup_apply` message for the plugin.
@@ -371,6 +444,9 @@ pub fn apply_op(n: &Needs) -> serde_json::Value {
     let mut op = serde_json::json!({ "op": "setup_apply", "osc": osc });
     if let Some(stream) = n.timecode_stream {
         op["artnet_tc"] = serde_json::json!({ "stream": stream, "slot": 1 });
+    }
+    if n.autostart {
+        op["autostart"] = serde_json::json!(true);
     }
     op
 }
@@ -408,6 +484,7 @@ mod setup_tests {
             osc_in: Some(8000),
             prefix: String::new(),
             timecode_stream: Some(0),
+            autostart: true,
         };
         let c = checks(&report(), &n);
         assert_eq!(
@@ -420,6 +497,40 @@ mod setup_tests {
         assert_eq!(op["osc"][0]["port"], 9001);
         assert_eq!(op["osc"][1]["receive"], true);
         assert_eq!(op["artnet_tc"]["stream"], 0);
+    }
+
+    #[test]
+    fn autostart_check_reads_the_report() {
+        let n = Needs {
+            osc_out: None,
+            osc_in: None,
+            prefix: String::new(),
+            timecode_stream: None,
+            autostart: true,
+        };
+        let mut r: Report = serde_json::from_str(
+            r#"{"ev":"setup","osc":{"input":true,"output":true},"autostart":{"ok":false,
+                "command":"Plugin \"boothmate\"","macro":4,"macro_command":"Plugin \"boothmate\"",
+                "remote":true,"remotes_enabled":false,"remote_enabled":true,"on_load":true}}"#,
+        )
+        .unwrap();
+        let c = checks(&r, &n);
+        let a = c.iter().find(|c| c.label == "Plugin starts with the show").unwrap();
+        assert!(!a.ok);
+        assert_eq!(a.detail, "DMX remotes are switched off");
+
+        r.autostart.as_mut().unwrap().ok = true;
+        r.autostart.as_mut().unwrap().remotes_enabled = true;
+        let c = checks(&r, &n);
+        assert!(c.iter().all(|c| c.ok));
+        assert!(c.last().unwrap().detail.contains("Macro 4"));
+        assert_eq!(apply_op(&n)["autostart"], true);
+
+        // Older plugins do not report it, and it can be switched off.
+        r.autostart = None;
+        assert_eq!(checks(&r, &n).len(), 1);
+        let off = Needs { autostart: false, ..n };
+        assert!(apply_op(&off).get("autostart").is_none());
     }
 
     #[test]
