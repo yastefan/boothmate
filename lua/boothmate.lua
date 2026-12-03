@@ -2,10 +2,11 @@
 --
 -- Reports what OSC output does not carry: the executors of the current page with their assigned
 -- objects, names, appearance colours and start state, and the grandMA3 version. Boothmate
--- connects to this plugin over TCP. The plugin changes only two things, and only when Boothmate
--- asks: the tempo of speed masters (Master 3.x) for the tempo link, and the OSC lines and the
--- Art-Net timecode input when the user presses "Set up in grandMA3", and the plugin itself when the
--- user presses "Update plugin in grandMA3". No other commands are accepted.
+-- connects to this plugin over TCP. The plugin changes only these things, and only when Boothmate
+-- asks: the tempo of speed masters (Master 3.x) for the tempo link; the OSC lines, the Art-Net
+-- timecode input and the autostart macro and DMX remote when the user presses "Set up in
+-- grandMA3"; and the plugin itself when the user presses "Update plugin in grandMA3". No other
+-- commands are accepted.
 --
 -- Start:  Plugin "boothmate"                       listen on 127.0.0.1:9002
 --         Plugin "boothmate" "bind=0.0.0.0 token=x" listen on the network, Boothmate must send token x
@@ -18,13 +19,14 @@
 --                        {"op":"phase","master":1}              re-sync its phasers (FastSync)
 --                        {"op":"setup"}                         report OSC lines and Art-Net timecode input
 --                        {"op":"setup_apply","osc":[{port,dest,send,receive,name,prefix}],
---                         "artnet_tc":{stream,slot}}             add or fix them, then report
+--                         "artnet_tc":{stream,slot},"autostart":true}
+--                                                               add or fix them, then report
 --                        {"op":"update","version":"0.4.0","xml":"...","lua":"..."}
 --                                                               replace this plugin (see selfUpdate)
 --   plugin -> Boothmate  {"ev":"hello","plugin":"0.1.0","ma":"2.5.1.1"}
 --                        {"ev":"page","page":1,"executors":[{no,class,obj,name,addr,color,active,fader,cue}]}
 --                        {"ev":"setup","osc":{input,output,lines:[...]},"artnet":{input,timecode:[...]},
---                         "changes":["..."]}
+--                         "autostart":{ok,command,macro,macro_command,remote,...},"changes":["..."]}
 --                        {"ev":"update","state":"restarting"|"failed","version":"...","msg":"..."}
 --                        {"ev":"error","msg":"..."}
 --
@@ -39,12 +41,15 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.4.1"
+local VERSION = "0.5.1"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
 local EXEC_COLS = 99
 local MAX_LINE = 1024 * 1024        -- an update message carries the whole plugin
+-- Seconds after the start at which the page is read and sent again in full. Started with the
+-- show (autostart), the plugin can run before grandMA3 has finished loading it.
+local SETTLE_SNAPSHOTS = { 2, 5 }
 
 _G.__boothmate = _G.__boothmate or { running = false }
 local S = _G.__boothmate
@@ -488,11 +493,11 @@ local function updateMacroSlot()
   return top + 1
 end
 
-local function storeMacro(n, lines)
+local function storeMacro(n, lines, name)
   Cmd(string.format("Store Macro %d /NoConfirmation", n))
   local m = macroAt(n)
   if m == nil then error("could not store Macro " .. n, 0) end
-  m:Set("Name", UPDATE_MACRO)
+  m:Set("Name", name or UPDATE_MACRO)
   for i = (tonumber(call(m, "Count")) or 0) + 1, #lines do
     Cmd(string.format("Store Macro %d.%d /NoConfirmation", n, i))
   end
@@ -554,6 +559,150 @@ local function selfUpdate(msg)
   return n
 end
 
+---------------------------------------------------------------------------------------------
+-- Autostart. grandMA3 has no startup macro or show-load event for plugins. A DMX remote that
+-- triggers at DMX value 0 on an address that never receives DMX fires a macro when the show is
+-- loaded (Trigger On Session Change) and when the DMX remotes are switched on; the macro starts
+-- this plugin. See docs/spikes/autostart.md. Both objects are stored in the show.
+---------------------------------------------------------------------------------------------
+
+local AUTOSTART = "Boothmate autostart"
+local AUTOSTART_ADDRESS = "99.512"
+
+local function dmxRemotes()
+  local ok, r = pcall(function() return ShowData().Remotes.DmxRemotes end)
+  if ok then return r end
+end
+
+local function named(list, name)
+  for _, o in ipairs(kids(list)) do
+    if tostring(field(o, "name")) == name then return o end
+  end
+end
+
+local function autostartCommand()
+  local args = startArgs()
+  return 'Plugin "' .. tostring(field(S.pluginObject, "name") or "boothmate") .. '"'
+    .. (args ~= "" and (' "' .. args .. '"') or "")
+end
+
+-- A property read every way grandMA3 offers (display role, plain Get, field), because enum and
+-- handle properties do not come back the same way on every version.
+local function propValues(h, prop)
+  local out = {}
+  local function add(v)
+    if v == nil then return end
+    if type(v) == "userdata" or type(v) == "table" then
+      local n = field(v, "name")
+      if n ~= nil then out[#out + 1] = tostring(n) end
+    end
+    out[#out + 1] = tostring(v)
+  end
+  local ok, v = pcall(function() return h:Get(prop, Enums.Roles.Display) end)
+  if ok then add(v) end
+  ok, v = pcall(function() return h:Get(prop) end)
+  if ok then add(v) end
+  add(field(h, prop))
+  add(field(h, prop:lower()))
+  return out
+end
+
+local function propYes(h, prop)
+  for _, v in ipairs(propValues(h, prop)) do if yes(v) then return true end end
+  return false
+end
+
+local function propIs(h, prop, want)
+  for _, v in ipairs(propValues(h, prop)) do
+    if v == want or v:find('"' .. want .. '"', 1, true) or v:match("[%.%s]" .. want:gsub("%p", "%%%0") .. "$") then
+      return true
+    end
+  end
+  return false
+end
+
+local function readAutostart()
+  local r = { command = autostartCommand() }
+  local m = named(field(DataPool(), "Macros"), AUTOSTART)
+  if m ~= nil then
+    r.macro = tonumber(field(m, "no"))
+    local l = call(m, "Ptr", 1)
+    r.macro_command = l and display(l, "Command") or nil
+  end
+  local coll = dmxRemotes()
+  if coll ~= nil then
+    r.remotes_enabled = propYes(coll, "Enabled")
+    local rem = named(coll, AUTOSTART)
+    if rem ~= nil then
+      r.remote = true
+      r.remote_enabled = propYes(rem, "Enabled")
+      r.on_load = propYes(rem, "TriggerOnSessionChange")
+      r.on_load_raw = table.concat(propValues(rem, "TriggerOnSessionChange"), " | ")
+      r.target_ok = propIs(rem, "Target", AUTOSTART)
+      r.target = table.concat(propValues(rem, "Target"), " | ")
+      r.address = display(rem, "Address")
+    end
+  end
+  r.ok = r.macro ~= nil and r.macro_command == r.command and r.remote == true and r.remotes_enabled
+    and r.remote_enabled and r.on_load and r.target_ok or false
+  return r
+end
+
+-- Creates or fixes the macro and the remote; never touches other remotes.
+local function applyAutostart(changes)
+  local function note(fmt, ...) changes[#changes + 1] = string.format(fmt, ...) end
+  if startArgs():find('"', 1, true) then error("the start arguments contain a quote", 0) end
+  local command = autostartCommand()
+  local coll = dmxRemotes()
+  if coll == nil then error("this grandMA3 has no DMX remotes", 0) end
+  local m = named(field(DataPool(), "Macros"), AUTOSTART)
+  local n = m and tonumber(field(m, "no"))
+  if n == nil then
+    n = updateMacroSlot()
+    storeMacro(n, { { command, "Follow" } }, AUTOSTART)
+    note("Macro %d \"%s\" added", n, AUTOSTART)
+  else
+    local l = call(m, "Ptr", 1)
+    if l == nil or display(l, "Command") ~= command then
+      storeMacro(n, { { command, "Follow" } }, AUTOSTART)
+      note("Macro %d: %s", n, command)
+    end
+  end
+  local rem = named(coll, AUTOSTART)
+  if rem == nil then
+    Cmd('CD Remote "DmxRemotes"')
+    Cmd(string.format('Store "%s"', AUTOSTART))
+    Cmd(string.format('Set "%s" Property "Address" "%s" "TriggerOn" 0 "TriggerOff" 0 "Key" "Go+"', AUTOSTART, AUTOSTART_ADDRESS))
+    Cmd(string.format('Assign Macro %d At "%s"', n, AUTOSTART))
+    Cmd("CD Root")
+    rem = named(coll, AUTOSTART)
+    if rem == nil then error("could not store the DMX remote", 0) end
+    note("DMX remote \"%s\" added (%s, value 0)", AUTOSTART, AUTOSTART_ADDRESS)
+  elseif not propIs(rem, "Target", AUTOSTART) then
+    Cmd('CD Remote "DmxRemotes"')
+    Cmd(string.format('Assign Macro %d At "%s"', n, AUTOSTART))
+    Cmd("CD Root")
+    note("DMX remote: target Macro %d", n)
+  end
+  if not propYes(rem, "Enabled") then set(rem, "Enabled", "Yes"); note("DMX remote: enabled") end
+  -- This is what fires the remote when the show is loaded (an enum with the one value "Yes",
+  -- empty = off). Set with the command line, the form verified in onPC 2.5.1.1, then read back.
+  if not propYes(rem, "TriggerOnSessionChange") then
+    Cmd('CD Remote "DmxRemotes"')
+    Cmd(string.format('Set "%s" Property "TriggerOnSessionChange" "Yes"', AUTOSTART))
+    Cmd("CD Root")
+    if not propYes(rem, "TriggerOnSessionChange") then set(rem, "TriggerOnSessionChange", "Yes") end
+    if not propYes(rem, "TriggerOnSessionChange") then
+      error("could not set Trigger On Session Change on the DMX remote", 0)
+    end
+    note("DMX remote: Trigger On Session Change")
+  end
+  if not propYes(coll, "Enabled") then
+    -- Switching the DMX remotes on fires the remote at once; this plugin then logs "already running".
+    set(coll, "Enabled", "Yes"); note("DMX remotes switched on")
+  end
+end
+
 local function handle(cl, line)
   local ok, msg = pcall(json.decode, line)
   if not ok or type(msg) ~= "table" then return true end
@@ -565,7 +714,8 @@ local function handle(cl, line)
     end
     cl.ready = true
     send(cl, { ev = "hello", plugin = VERSION, ma = Version() })
-    send(cl, snapshot())
+    local okS, page = pcall(snapshot)
+    send(cl, okS and page or { ev = "error", msg = "snapshot failed: " .. tostring(page) })
     log("Boothmate connected from %s", tostring(cl.peer))
   elseif msg.op == "resync" and cl.ready then
     S.dirty = true
@@ -578,9 +728,25 @@ local function handle(cl, line)
     phase(msg.master)
   elseif msg.op == "setup" and cl.ready then
     local ok, r = pcall(readSetup)
+    if ok then
+      local okA, a = pcall(readAutostart)
+      r.autostart = okA and a or { error = tostring(a) }
+    end
     send(cl, ok and r or { ev = "error", msg = "setup read failed: " .. tostring(r) })
   elseif msg.op == "setup_apply" and cl.ready then
     local ok, r = pcall(applySetup, msg)
+    if ok and msg.autostart then
+      local changes = r.changes or {}
+      local before = #changes
+      local okA, err = pcall(applyAutostart, changes)
+      if not okA then changes[#changes + 1] = "autostart failed: " .. tostring(err) end
+      for i = before + 1, #changes do log("setup: %s", changes[i]) end
+      if #changes > 0 then r.changes = changes end
+    end
+    if ok then
+      local okA, a = pcall(readAutostart)
+      r.autostart = okA and a or { error = tostring(a) }
+    end
     send(cl, ok and r or { ev = "error", msg = "setup failed: " .. tostring(r) })
   elseif msg.op == "update" and cl.ready then
     local ok, r = pcall(selfUpdate, msg)
@@ -648,6 +814,11 @@ local function loop()
       pcall(deleteMacro, S.updateMacro)
       S.updateMacro = nil
     end
+    if S.settle[1] and socket.gettime() - S.started >= S.settle[1] then
+      table.remove(S.settle, 1)
+      S.dirty = true
+      S.lastSent = nil
+    end
     if anyReady then
       -- Handles are new userdata on every call: compare addresses.
       if call(CurrentExecPage(), "Addr") ~= S.lastPage then S.dirty = true end
@@ -707,6 +878,8 @@ local function Main(display_handle, argument)
   S.bind, S.port, S.token = opts.bind, opts.port, opts.token
   S.running, S.stop, S.clients, S.hooks, S.hooked, S.dirty = true, false, {}, {}, {}, false
   S.started = socket.gettime()
+  S.settle = { table.unpack(SETTLE_SNAPSHOTS) }
+  S.lastSent, S.lastPage = nil, nil
   -- HookObjectChange needs the plugin object, not this component.
   S.pluginObject = call(myHandle, "Parent") or myHandle
   -- The loop runs inside this call and yields every frame; onPC calls Cleanup when it returns.

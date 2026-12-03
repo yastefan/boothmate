@@ -22,7 +22,7 @@ Boothmate wants to solve both in one small, robust tool:
 1. Download `Boothmate-mac.zip` or `Boothmate-win.zip` from the [build runs](https://github.com/yastefan/boothmate/actions/workflows/build.yml) or releases and unpack the `Boothmate` folder, for example next to your show files on a USB stick.
 2. Start `boothmate-mac` or `boothmate-win.exe`. Boothmate opens in its own window and puts an icon in the menu bar (macOS) or tray (Windows). Closing the window keeps Boothmate running; the icon's menu shows the window again, opens it in a browser, quits, and switches **Start at Login** (Windows: **Start with Windows**) on or off. Starting Boothmate a second time brings the running one to the front. The Status tab shows the address for a browser or tablet (default <http://127.0.0.1:8088/>, see `web.listen`). Without a window: `--no-window` or `web.window = false` in `boothmate.toml`.
 3. Import the plugin into your show and start it with `Plugin "boothmate"`. The easy way: press **Copy plugin** in its grandMA3 tab. It puts the plugin into the grandMA3 library of this computer (onPC) or of the stick Boothmate runs from, so the Plugin pool's Import finds it. Or import `lua/boothmate.xml` from the Boothmate folder. From plugin 0.4.0 on, a newer Boothmate offers **Update plugin in grandMA3**: the plugin replaces itself (this runs `ReloadAllPlugins`); save the show afterwards.
-4. Press **Set up in grandMA3** in the grandMA3 tab (plugin 0.3.0 or later). The plugin adds or fixes the two OSC lines and, if timecode is on, the Art-Net timecode input; it never removes anything. By hand: in Menu > In & Out > OSC add two OSC lines, both UDP with destination `127.0.0.1`, with **Enable Output** and **Enable Input** on: port `9001` with **Send = Yes** (feedback to Boothmate) and port `8000` with **Receive = Yes** (keys and faders from Boothmate).
+4. Press **Set up in grandMA3** in the grandMA3 tab (plugin 0.3.0 or later). The plugin adds or fixes the two OSC lines and, if timecode is on, the Art-Net timecode input; it never removes anything. From plugin 0.5.0 on it also makes the show start the plugin when it is loaded: a macro *Boothmate autostart* (`Plugin "boothmate"`) and a DMX remote of the same name that fires it at DMX value 0 (address 99.512) on show load. Save the show afterwards. Switch this off with `plugin.autostart = false` in `boothmate.toml`. By hand: in Menu > In & Out > OSC add two OSC lines, both UDP with destination `127.0.0.1`, with **Enable Output** and **Enable Input** on: port `9001` with **Send = Yes** (feedback to Boothmate) and port `8000` with **Receive = Yes** (keys and faders from Boothmate).
 
 The window opens on **Status**: one tile per connection (grandMA3, OSC, MIDI, DJ Link, tempo and timecode) that turns yellow or red and says what to do, plus the recent events. **Live** shows the tempo master large, for a tablet or second screen. The other tabs hold the details: CDJs, MIDI & Mapping, grandMA3 and Log; Live is the last tab.
 
@@ -30,7 +30,7 @@ MIDI and DJ Link can each be switched off in their tab (saved in `boothmate.toml
 
 ## MIDI controllers
 
-Plug in the controller, then press **Learn** in the MIDI & Mapping tab, move a control, and click an executor (or press its key in grandMA3). Repeat for more controls, then stop learning. Buttons light up in the executor's appearance colour (bright = running, dim = assigned), motor faders and LED rings follow the fader. Mappings follow the current page unless you set a fixed page; they are saved in `midi.toml`.
+Plug in the controller, then press **Learn** in the MIDI & Mapping tab, move a control, and click an executor (or press its key in grandMA3). Repeat for more controls, then stop learning. Buttons light up in the executor's appearance colour (bright = running, dim = assigned), motor faders and LED rings follow the fader. Mappings follow the current page unless you set a fixed page; they are saved in `midi.toml`. In the mapping list you can set the LED values (on / dim / off) per button. MIDI settings lets you switch controllers off and save a controller's mappings as a preset (`presets/`) to load onto the same or another controller.
 
 Controllers with a profile in `devices/` get full feedback: Akai APC mini mk2 and Mackie Control devices (Behringer X-Touch in MC mode, iCON, ...). Other controllers work too, with simple LED and fader feedback. No controller at hand? Switch on the **Virtual controller** in the MIDI & Mapping tab. On macOS, Boothmate also offers a virtual MIDI port "Boothmate" for software controllers.
 
@@ -63,6 +63,7 @@ Boothmate/
   boothmate-mac, boothmate-win.exe
   boothmate.toml        settings, created on first start
   midi.toml             MIDI mappings
+  presets/              MIDI mapping presets
   tempo.toml            tempo link (speed masters, beat actions)
   ma-profiles/          grandMA3 version profiles (OSC addresses)
   devices/              MIDI controller profiles

@@ -47,6 +47,8 @@ The plugin listens on TCP (default `127.0.0.1:9002`; `bind=0.0.0.0` only with a 
 
 The plugin sends a page snapshot on connect, on `resync`, when a hooked object changes (assigned objects, their appearances, the page, the Sequences and Appearances pools) and when `CurrentExecPage()` changes (compared every frame, a local call). At most 10 snapshots per second.
 
+**Autostart (0.5.0+).** grandMA3 has no startup macro and no show-load event a plugin can use. "Set up in grandMA3" stores a macro *Boothmate autostart* with `Plugin "boothmate" "<same arguments>"` and a DMX remote of the same name (`ShowData().Remotes.DmxRemotes`, address 99.512, TriggerOn/TriggerOff 0, Key Go+, Trigger On Session Change = Yes, which is what fires it on show load) and switches the DMX remotes on. The remote is created with commands (`CD Remote "DmxRemotes"`, `Store`, `Set ... Property`, `Assign Macro n At`, `CD Root`), which worked in onPC 2.5.1.1. A plugin started with the show sends full page snapshots again 2 s and 5 s after its start, in case the show was still loading. See docs/spikes/autostart.md.
+
 **Plugin self-update (0.4.0+).** Lua cannot reload itself, and the code lives in the show. "Update plugin in grandMA3" sends the plugin files that come with Boothmate. The plugin checks them (version, compiles, Boothmate's XML), writes them into the grandMA3 plugin library (`datapools/plugins`, found on `package.path`), stores a macro *Boothmate plugin update* in the first free slot after the last macro and fires it, then stops. The macro runs `Delete Plugin n`, `Import Plugin Library "boothmate.xml" At Plugin n`, `ReloadAllPlugins` and `Plugin "boothmate" "<same arguments>"` with short waits (the sequence verified in gma3-mcp KB-02). The new plugin deletes the macro 5 s after it started (`_G.__boothmate` survives ReloadAllPlugins). Boothmate marks the update done when the new version says hello. The show must be saved to keep it. Plugins before 0.4.0 are updated once by hand.
 
 ## MIDI module
@@ -55,7 +57,9 @@ The plugin sends a page snapshot on connect, on `resync`, when a hooked object c
 - Device profiles `devices/<id>.toml`: control groups (button, fader, encoder, display) with note/CC/pitch bend addresses and a feedback type. Reference profiles: Akai APC mini mk2 (RGB pads by palette, brightness by channel) and Mackie Control (motor faders as pitch bend with touch notes, LED rings, scribble strips). A built-in virtual controller in the web UI (switchable) uses the same path.
 - Devices without a profile: learned controls get mirrored feedback (LED 127/0, fader value). CC controls are guessed from the values while learning (absolute fader, 0/127 button, relative encoder) and can be changed in the mapping list.
 - MIDI learn: start learn, move a control, then click an executor in the UI or press its key / move its fader in grandMA3 (the OSC event is matched to the executor via the plugin's page snapshot). Learn stays on for the next control.
-- Mappings in `midi.toml`: device (profile id or port name), control, kind, MIDI address, executor, page (absent = follow the current page).
+- Mappings in `midi.toml`: device (profile id or port name), control, kind, MIDI address, executor, page (absent = follow the current page), optional `led` values (on/dim/off) that replace the device's LED feedback for buttons.
+- Presets in `presets/<name>.toml` (`src/midi/preset.rs`): name, source device and the mappings of one controller; loading rewrites `device` to the chosen controller and adds or replaces mappings.
+- Controllers switched off in the UI: `midi.disabled` in `boothmate.toml` (exact port names); the port thread keeps listing them but does not open them.
 - Feedback is computed from the state on every change and sent as a diff per control:
 
 | Element | From grandMA3 | Sent as |
