@@ -95,6 +95,19 @@ pub struct DeviceInfo {
     pub output: bool,
 }
 
+/// A MIDI input port Boothmate sees, used or not.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct PortInfo {
+    pub port: String,
+    /// Profile name, or the port name.
+    pub name: String,
+    pub profile: Option<String>,
+    /// Used by Boothmate (not switched off in the UI or `midi.disabled`).
+    pub enabled: bool,
+    /// Has an output for feedback (for switched-off ports: one could be paired).
+    pub output: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LastInput {
     pub device: String,
@@ -105,7 +118,12 @@ pub struct LastInput {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct MidiState {
+    /// Controllers in use (and the test controller while it is on).
     pub devices: Vec<DeviceInfo>,
+    /// Every MIDI input port found, also the switched-off ones.
+    pub ports: Vec<PortInfo>,
+    /// Port names switched off (saved as `midi.disabled`).
+    pub disabled: Vec<String>,
     pub mappings: Vec<Mapping>,
     pub learn: Option<Learn>,
     /// Feedback per device id and control name.
