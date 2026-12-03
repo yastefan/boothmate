@@ -4,6 +4,7 @@ pub mod device;
 pub mod mapping;
 pub mod msg;
 pub mod ports;
+pub mod preset;
 
 use crate::App;
 use device::{DeviceProfile, TEST_ID};

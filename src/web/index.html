@@ -157,6 +157,14 @@
   .setrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
   .opt { display: flex; gap: 8px; align-items: center; }
   .small-l { font-size: 12px; margin: 4px 0 0 24px; }
+  .presets { display: flex; flex-direction: column; gap: 8px; }
+  .presets label:not(.opt) { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+  .presets select, .presets input:not([type]) { flex: 1; min-width: 0; }
+  .prow { display: flex; gap: 6px; }
+  input:not([type]), input[type=number] { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 2px 6px; }
+  .leds { display: flex; gap: 4px; align-items: center; }
+  .leds input { width: 3.6em; padding: 2px 4px; }
+  .leds input::placeholder { color: #5b6470; }
   .ctls { display: flex; flex-direction: column; gap: 6px; }
   .ctl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
   .ctl.off { background: transparent; border-style: dashed; }
@@ -322,6 +330,14 @@
           <p class="muted small-l">Off: a new mapping stays on the page shown now.</p>
           <h3>Executors</h3>
           <label class="opt"><input type="checkbox" id="empty-rows" checked> Show empty rows</label>
+          <h3>Presets</h3>
+          <div class="presets">
+            <label>Controller <select id="pre-dev"></select></label>
+            <div class="prow"><select id="pre-file"></select><button id="pre-load" title="Adds the preset's mappings to this controller; a mapping of the same control is replaced">Load</button><button id="pre-del" title="Delete this preset file">Delete</button></div>
+            <label class="opt"><input type="checkbox" id="pre-replace"> Replace all mappings of this controller</label>
+            <div class="prow"><input id="pre-name" placeholder="Preset name"><button id="pre-save" title="Saves this controller's mappings (with LED values) to presets/">Save as preset</button></div>
+            <p id="pre-msg" class="muted small-l" style="margin-left: 0;"></p>
+          </div>
         </div>
       </div>
     </div>
@@ -340,7 +356,7 @@
     </div>
     <div class="card">
       <div class="cardhead"><h2 id="maps-title">Mappings</h2><span class="muted">Click a column to sort. The control moved last is highlighted.</span></div>
-      <table class="sortable"><thead id="maps-head"><tr><th data-sort="device">Controller</th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th></th></tr></thead><tbody id="maps"></tbody></table>
+      <table class="sortable"><thead id="maps-head"><tr><th data-sort="device">Controller</th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th title="MIDI values (0-127) for the button LED: on = running, dim = assigned but off, off = empty executor. Empty = the controller's default.">LED on / dim / off</th><th></th></tr></thead><tbody id="maps"></tbody></table>
     </div>
   </section>
 
@@ -649,6 +665,7 @@ function renderMidi(st) {
   $("learn").classList.toggle("active", !!l);
   $("learn").textContent = l ? "Stop learning" : "Learn";
   renderPorts(st);
+  renderPresets(st);
   $("learn").disabled = !st.modules.midi;
   const hint = $("learn-hint");
   hint.hidden = !l && !m.error;
@@ -669,7 +686,8 @@ function renderMidi(st) {
       ${x.kind === "encoder" ? `<select data-i="${i}" data-f="relative">${rels.map(k => `<option${k === (x.relative || "signed-bit") ? " selected" : ""}>${k}</option>`).join("")}</select>` : ""}</td>
     <td>${x.exec}</td>
     <td><select data-i="${i}" data-f="page"><option value="follow"${x.page == null ? " selected" : ""}>follow</option>${x.page != null ? `<option selected>${x.page}</option>` : ""}${st.page != null && st.page !== x.page ? `<option>${st.page}</option>` : ""}</select></td>
-    <td><button data-del="${i}">Delete</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">No mappings yet. Press Learn.</td></tr>`);
+    <td>${x.kind === "button" ? `<div class="leds">${["on", "dim", "off"].map(k => `<input type="number" min="0" max="127" placeholder="${k}" title="LED ${k}" data-i="${i}" data-f="led" data-k="${k}" value="${x.led && x.led[k] != null ? x.led[k] : ""}">`).join("")}</div>` : ""}</td>
+    <td><button data-del="${i}">Delete</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">No mappings yet. Press Learn.</td></tr>`);
   $("maps-title").textContent = `Mappings (${m.mappings.length})`;
 
   const fb = m.feedback.test || {};
@@ -716,6 +734,48 @@ $("maps-head").onclick = e => {
   mapSort = mapSort.key !== k ? { key: k, dir: 1 } : mapSort.dir > 0 ? { key: k, dir: -1 } : { key: null, dir: 1 };
   try { localStorage.setItem("boothmate.mapSort", JSON.stringify(mapSort)); } catch (e) {}
   if (last) render(last);
+};
+
+// Presets -------------------------------------------------------------------------------------
+let presets = [];
+async function loadPresets() {
+  try { presets = await (await fetch("/api/midi/presets")).json(); } catch (e) { return; }
+  if (last) renderPresets(last);
+}
+function renderPresets(st) {
+  const m = st.midi, ids = [];
+  for (const p of [...m.ports].sort((a, b) => b.enabled - a.enabled)) ids.push([portId(p), p.port === "Boothmate (virtual)" ? "Boothmate virtual port" : p.name]);
+  for (const x of m.mappings) ids.push([x.device, deviceName(st, x.device)]);
+  if (st.modules.virtual_controller) ids.push(["test", "Virtual controller"]);
+  const uniq = [...new Map(ids).entries()];
+  const dev = $("pre-dev"), cur = dev.value;
+  setHtml(dev, uniq.map(([id, name]) => opt(id, cur, name)).join("") || `<option value="">No controller</option>`);
+  const pf = $("pre-file"), curF = pf.value;
+  setHtml(pf, presets.map(p => opt(p.file, curF, `${p.name} (${p.count}${p.device ? ", " + deviceName(st, p.device) : ""})`)).join("") || `<option value="">No presets yet</option>`);
+  $("pre-load").disabled = $("pre-del").disabled = !presets.length || !uniq.length;
+  $("pre-save").disabled = !uniq.length;
+}
+const preMsg = t => { $("pre-msg").textContent = t; };
+async function preReq(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const t = await r.text();
+  preMsg(r.ok ? t : "Failed: " + t);
+  loadPresets();
+  return r.ok;
+}
+$("pre-save").onclick = async () => {
+  const name = $("pre-name").value.trim();
+  if (!name) { preMsg("Give the preset a name."); return; }
+  if (await preReq("/api/midi/preset/save", { name, device: $("pre-dev").value })) { preMsg(`Saved as presets/${$("pre-msg").textContent}`); $("pre-name").value = ""; }
+};
+$("pre-load").onclick = () => {
+  const replace = $("pre-replace").checked;
+  if (replace && !confirm("Replace all mappings of this controller with the preset?")) return;
+  preReq("/api/midi/preset/load", { file: $("pre-file").value, device: $("pre-dev").value, replace });
+};
+$("pre-del").onclick = () => {
+  const f = $("pre-file").value;
+  if (f && confirm(`Delete preset ${f}?`)) preReq("/api/midi/preset/delete", { file: f });
 };
 
 function deviceName(st, id) {
@@ -801,7 +861,11 @@ document.addEventListener("click", e => {
 });
 $("maps").onchange = e => {
   const s = e.target, i = +s.dataset.i, f = s.dataset.f;
-  if (f === "page") post("/api/midi/mapping", s.value === "follow" ? { index: i, follow: true } : { index: i, page: +s.value });
+  if (f === "led") {
+    const led = {};
+    s.closest(".leds").querySelectorAll("input").forEach(x => { if (x.value !== "") led[x.dataset.k] = Math.max(0, Math.min(127, Math.round(+x.value))); });
+    post("/api/midi/mapping", { index: i, led });
+  } else if (f === "page") post("/api/midi/mapping", s.value === "follow" ? { index: i, follow: true } : { index: i, page: +s.value });
   else post("/api/midi/mapping", { index: i, [f]: s.value });
 };
 $("maps").onclick = e => { const b = e.target.closest("[data-del]"); if (b) post("/api/midi/mapping", { index: +b.dataset.del, delete: true }); };
@@ -1279,6 +1343,7 @@ setInterval(() => last && render(last), 1000);
 pollLog();
 setInterval(pollLog, 2000);
 loadPlugin();
+loadPresets();
 try { $("empty-rows").checked = localStorage.getItem("boothmate.emptyRows") !== "0"; } catch {}
 $("empty-rows").onchange = () => { try { localStorage.setItem("boothmate.emptyRows", $("empty-rows").checked ? "1" : "0"); } catch {} last && render(last); };
 $("resync").onclick = () => fetch("/api/resync", { method: "POST" });
