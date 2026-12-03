@@ -41,7 +41,7 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.5.0"
+local VERSION = "0.5.1"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
@@ -586,6 +586,41 @@ local function autostartCommand()
     .. (args ~= "" and (' "' .. args .. '"') or "")
 end
 
+-- A property read every way grandMA3 offers (display role, plain Get, field), because enum and
+-- handle properties do not come back the same way on every version.
+local function propValues(h, prop)
+  local out = {}
+  local function add(v)
+    if v == nil then return end
+    if type(v) == "userdata" or type(v) == "table" then
+      local n = field(v, "name")
+      if n ~= nil then out[#out + 1] = tostring(n) end
+    end
+    out[#out + 1] = tostring(v)
+  end
+  local ok, v = pcall(function() return h:Get(prop, Enums.Roles.Display) end)
+  if ok then add(v) end
+  ok, v = pcall(function() return h:Get(prop) end)
+  if ok then add(v) end
+  add(field(h, prop))
+  add(field(h, prop:lower()))
+  return out
+end
+
+local function propYes(h, prop)
+  for _, v in ipairs(propValues(h, prop)) do if yes(v) then return true end end
+  return false
+end
+
+local function propIs(h, prop, want)
+  for _, v in ipairs(propValues(h, prop)) do
+    if v == want or v:find('"' .. want .. '"', 1, true) or v:match("[%.%s]" .. want:gsub("%p", "%%%0") .. "$") then
+      return true
+    end
+  end
+  return false
+end
+
 local function readAutostart()
   local r = { command = autostartCommand() }
   local m = named(field(DataPool(), "Macros"), AUTOSTART)
@@ -596,18 +631,20 @@ local function readAutostart()
   end
   local coll = dmxRemotes()
   if coll ~= nil then
-    r.remotes_enabled = yes(display(coll, "Enabled"))
+    r.remotes_enabled = propYes(coll, "Enabled")
     local rem = named(coll, AUTOSTART)
     if rem ~= nil then
       r.remote = true
-      r.remote_enabled = yes(display(rem, "Enabled"))
-      r.on_load = yes(display(rem, "TriggerOnSessionChange"))
-      r.target = display(rem, "Target")
+      r.remote_enabled = propYes(rem, "Enabled")
+      r.on_load = propYes(rem, "TriggerOnSessionChange")
+      r.on_load_raw = table.concat(propValues(rem, "TriggerOnSessionChange"), " | ")
+      r.target_ok = propIs(rem, "Target", AUTOSTART)
+      r.target = table.concat(propValues(rem, "Target"), " | ")
       r.address = display(rem, "Address")
     end
   end
   r.ok = r.macro ~= nil and r.macro_command == r.command and r.remote == true and r.remotes_enabled
-    and r.remote_enabled and r.on_load and r.target == AUTOSTART or false
+    and r.remote_enabled and r.on_load and r.target_ok or false
   return r
 end
 
@@ -641,26 +678,26 @@ local function applyAutostart(changes)
     rem = named(coll, AUTOSTART)
     if rem == nil then error("could not store the DMX remote", 0) end
     note("DMX remote \"%s\" added (%s, value 0)", AUTOSTART, AUTOSTART_ADDRESS)
-  elseif display(rem, "Target") ~= AUTOSTART then
+  elseif not propIs(rem, "Target", AUTOSTART) then
     Cmd('CD Remote "DmxRemotes"')
     Cmd(string.format('Assign Macro %d At "%s"', n, AUTOSTART))
     Cmd("CD Root")
     note("DMX remote: target Macro %d", n)
   end
-  if not yes(display(rem, "Enabled")) then set(rem, "Enabled", "Yes"); note("DMX remote: enabled") end
+  if not propYes(rem, "Enabled") then set(rem, "Enabled", "Yes"); note("DMX remote: enabled") end
   -- This is what fires the remote when the show is loaded (an enum with the one value "Yes",
   -- empty = off). Set with the command line, the form verified in onPC 2.5.1.1, then read back.
-  if not yes(display(rem, "TriggerOnSessionChange")) then
+  if not propYes(rem, "TriggerOnSessionChange") then
     Cmd('CD Remote "DmxRemotes"')
     Cmd(string.format('Set "%s" Property "TriggerOnSessionChange" "Yes"', AUTOSTART))
     Cmd("CD Root")
-    if not yes(display(rem, "TriggerOnSessionChange")) then set(rem, "TriggerOnSessionChange", "Yes") end
-    if not yes(display(rem, "TriggerOnSessionChange")) then
+    if not propYes(rem, "TriggerOnSessionChange") then set(rem, "TriggerOnSessionChange", "Yes") end
+    if not propYes(rem, "TriggerOnSessionChange") then
       error("could not set Trigger On Session Change on the DMX remote", 0)
     end
     note("DMX remote: Trigger On Session Change")
   end
-  if not yes(display(coll, "Enabled")) then
+  if not propYes(coll, "Enabled") then
     -- Switching the DMX remotes on fires the remote at once; this plugin then logs "already running".
     set(coll, "Enabled", "Yes"); note("DMX remotes switched on")
   end

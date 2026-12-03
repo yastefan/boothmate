@@ -222,8 +222,20 @@ pub struct Autostart {
     pub remote_enabled: bool,
     #[serde(default)]
     pub on_load: bool,
+    /// How grandMA3 reported Trigger On Session Change, for the check's detail.
+    #[serde(default)]
+    pub on_load_raw: Option<String>,
+    /// The remote fires the autostart macro (plugins before 0.5.1 do not report it).
+    #[serde(default = "yes")]
+    pub target_ok: bool,
+    #[serde(default)]
+    pub target: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// What the plugin reported.
@@ -422,8 +434,16 @@ fn autostart_check(a: &Autostart) -> Check {
         "DMX remotes are switched off".into()
     } else if !a.remote_enabled {
         "the DMX remote is switched off".into()
+    } else if !a.target_ok {
+        format!(
+            "the DMX remote does not fire the autostart macro (target: {})",
+            a.target.as_deref().unwrap_or("none")
+        )
     } else {
-        "the DMX remote is not set to fire on show load".into()
+        format!(
+            "the DMX remote is not set to fire on show load (Trigger On Session Change: {})",
+            a.on_load_raw.as_deref().filter(|s| !s.is_empty()).unwrap_or("empty")
+        )
     };
     Check {
         label: label.into(),
