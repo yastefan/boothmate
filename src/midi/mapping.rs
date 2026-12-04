@@ -24,6 +24,55 @@ pub struct Mapping {
     /// LED values set by hand (buttons); unset values keep the device's own.
     #[serde(default, skip_serializing_if = "LedValues::is_empty")]
     pub led: LedValues,
+    /// Faders: pick up the grandMA3 value instead of jumping to the controller's position. The
+    /// fader only takes over once it reaches or crosses the value grandMA3 has.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pickup: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// How close (percent) a pick-up fader must come to the grandMA3 value to take over.
+pub const PICKUP_TOLERANCE: f32 = 2.0;
+
+/// Pick-up state of one fader mapping (see [`Mapping::pickup`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Pickup {
+    /// The controller position seen last (percent).
+    pub input: Option<f32>,
+    /// The value sent to grandMA3 last. While grandMA3 still has it, the fader is attached.
+    pub sent: Option<f32>,
+}
+
+impl Pickup {
+    /// Whether a move to `value` goes to grandMA3, which has `current` (unknown = always).
+    pub fn take(&mut self, value: f32, current: Option<f32>) -> bool {
+        let before = self.input.replace(value);
+        let Some(c) = current else {
+            self.sent = Some(value);
+            return true;
+        };
+        let near = |v: f32| (v - c).abs() <= PICKUP_TOLERANCE;
+        let attached = self.sent.is_some_and(near);
+        let crossed = before.is_some_and(|b| (b - c) * (value - c) <= 0.0);
+        if attached || near(value) || crossed {
+            self.sent = Some(value);
+            true
+        } else {
+            self.sent = None;
+            false
+        }
+    }
+}
+
+/// A pick-up fader that is not attached yet: the controller is at `value`, grandMA3 elsewhere.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PickupWait {
+    pub device: String,
+    pub control: String,
+    pub value: f32,
 }
 
 /// MIDI values (0-127) a button LED gets: on = executor running, dim = assigned but not
@@ -167,6 +216,11 @@ pub struct MidiState {
     /// Feedback per device id and control name.
     pub feedback: BTreeMap<String, BTreeMap<String, Fb>>,
     pub last_input: Option<LastInput>,
+    /// Pick-up faders waiting to reach the grandMA3 value.
+    pub pickup_wait: Vec<PickupWait>,
+    /// Pick-up state per device and control.
+    #[serde(skip)]
+    pub pickup: BTreeMap<(String, String), Pickup>,
     /// Bumped when the mappings change (they are saved then).
     pub rev: u64,
     pub error: Option<String>,
@@ -221,10 +275,15 @@ pub fn on_input(
         return vec![];
     }
     let current = st.page.unwrap_or(1);
-    st.midi
+    let mappings: Vec<Mapping> = st
+        .midi
         .mappings
         .iter()
         .filter(|m| m.device == device && m.control == control.name)
+        .cloned()
+        .collect();
+    mappings
+        .iter()
         .filter_map(|m| {
             let page = m.page.unwrap_or(current);
             let max = input.addr.max_value();
@@ -237,11 +296,17 @@ pub fn on_input(
                         _ => input.value * 2 > max,
                     },
                 },
-                Kind::Fader => Action::Fader {
-                    page,
-                    exec: m.exec,
-                    value: input.value as f32 * 100.0 / max as f32,
-                },
+                Kind::Fader => {
+                    let value = input.value as f32 * 100.0 / max as f32;
+                    if m.pickup && !pick_up(st, m, value) {
+                        return None;
+                    }
+                    Action::Fader {
+                        page,
+                        exec: m.exec,
+                        value,
+                    }
+                }
                 Kind::Encoder => {
                     let delta = m.relative.delta(input.value);
                     if delta == 0 {
@@ -257,6 +322,24 @@ pub fn on_input(
             })
         })
         .collect()
+}
+
+/// Pick-up check for one fader move; keeps the list of waiting faders for the UI.
+fn pick_up(st: &mut State, m: &Mapping, value: f32) -> bool {
+    let current = feedback(st, m).value;
+    let key = (m.device.clone(), m.control.clone());
+    let take = st.midi.pickup.entry(key).or_default().take(value, current);
+    st.midi
+        .pickup_wait
+        .retain(|w| !(w.device == m.device && w.control == m.control));
+    if !take {
+        st.midi.pickup_wait.push(PickupWait {
+            device: m.device.clone(),
+            control: m.control.clone(),
+            value,
+        });
+    }
+    take
 }
 
 fn learn_control(learn: &mut Learn, device: &str, control: &Control, generic: bool, input: Input) {
@@ -317,13 +400,13 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
         .take()
         .ok_or("move a control on the MIDI controller first")?;
     let follow = learn.follow;
-    // Learning the same control again keeps its LED values.
-    let led = st
+    // Learning the same control again keeps its LED values and pick-up setting.
+    let (led, pickup) = st
         .midi
         .mappings
         .iter()
         .find(|m| m.device == c.device && m.control == c.control)
-        .map(|m| m.led)
+        .map(|m| (m.led, m.pickup))
         .unwrap_or_default();
     let mapping = Mapping {
         device: c.device,
@@ -338,6 +421,7 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
             Some(page.unwrap_or(1))
         },
         led,
+        pickup,
     };
     if let Some(learn) = st.midi.learn.as_mut() {
         learn.done = Some(format!("{} -> {}", mapping.control, target_name(&mapping)));
@@ -452,6 +536,8 @@ pub fn feedback(st: &State, m: &Mapping) -> Fb {
         .or(e.fader);
     let active = match seq {
         Some(s) if s.playback != Playback::Unknown => s.playback == Playback::On,
+        // A group or master (playback, speed, grand ...) is "on" while its value is above 0.
+        None if is_master(&e.class) && value.is_some() => value.is_some_and(|v| v > 0.0),
         _ => e.active.unwrap_or(false),
     };
     let name = seq
@@ -464,6 +550,11 @@ pub fn feedback(st: &State, m: &Mapping) -> Fb {
         value,
         text: Some(name),
     }
+}
+
+/// Executor objects whose key shows their fader value: groups and masters.
+pub fn is_master(class: &str) -> bool {
+    class == "Group" || class.starts_with("Master")
 }
 
 /// Feedback for every control of a device: its profile controls plus generic mapped controls.
@@ -777,6 +868,7 @@ mod tests {
             exec: 201,
             page: None,
             led: LedValues::default(),
+            pickup: false,
         };
         let mut st = st;
         st.midi.mappings.push(m.clone());
@@ -810,6 +902,7 @@ mod tests {
             exec: 201,
             page: None,
             led: LedValues::default(),
+            pickup: false,
         };
         let fb = feedback(&st, &m);
         assert_eq!(fb.level, Level::Dim);
@@ -892,6 +985,131 @@ mod tests {
         assert_eq!(feedback(&st, &empty).level, Level::Off);
         st.connections.plugin_connected = false;
         assert_eq!(feedback(&st, &m), Fb::default());
+    }
+
+    #[test]
+    fn pickup_waits_for_the_grandma3_value() {
+        let mut p = Pickup::default();
+        // grandMA3 at 50, controller at 0: no jump.
+        assert!(!p.take(0.0, Some(50.0)));
+        assert!(!p.take(30.0, Some(50.0)));
+        // Crossing 50 in one move takes over, then the fader stays attached.
+        assert!(p.take(60.0, Some(50.0)));
+        assert!(p.take(90.0, Some(60.0)));
+        assert!(p.take(10.0, Some(90.0)));
+        // grandMA3 moved it elsewhere (console, other page): wait again.
+        assert!(!p.take(15.0, Some(70.0)));
+        // Coming close is enough, also from above.
+        assert!(p.take(69.0, Some(70.0)));
+        // Unknown value: always sent.
+        let mut p = Pickup::default();
+        assert!(p.take(0.0, None));
+        // First move from above, ending below the value: crossed.
+        let mut p = Pickup::default();
+        assert!(!p.take(80.0, Some(50.0)));
+        assert!(p.take(40.0, Some(50.0)));
+    }
+
+    #[test]
+    fn pickup_mapping_in_play() {
+        let mut st = state();
+        st.apply_osc(OscEvent::SequenceFader {
+            seq: 1,
+            token: "FaderMaster".into(),
+            value: 50.0,
+            name: None,
+        });
+        st.midi.mappings.push(Mapping {
+            device: "test".into(),
+            control: "Fader 1".into(),
+            kind: Kind::Fader,
+            midi: cc(0),
+            relative: Relative::default(),
+            exec: 201,
+            page: None,
+            led: LedValues::default(),
+            pickup: true,
+        });
+        let p = DeviceProfile::test();
+        let c = resolve(&st, "test", Some(&p), &cc(0));
+        let mv = |st: &mut State, value| {
+            let acts = on_input(st, "test", &c, false, Input { addr: cc(0), value }, 1.0);
+            for a in &acts {
+                apply_local(st, a);
+            }
+            acts
+        };
+        assert!(mv(&mut st, 0).is_empty());
+        assert_eq!(st.midi.pickup_wait.len(), 1);
+        assert!(mv(&mut st, 40).is_empty());
+        assert_eq!(mv(&mut st, 70).len(), 1, "crossed 50");
+        assert!(st.midi.pickup_wait.is_empty());
+        assert_eq!(mv(&mut st, 10).len(), 1, "attached");
+    }
+
+    #[test]
+    fn masters_light_while_above_zero() {
+        let mut st = state();
+        st.apply_page(
+            Some(1),
+            vec![
+                Executor {
+                    no: 101,
+                    class: "Group".into(),
+                    obj: Some(1),
+                    name: "Spots".into(),
+                    addr: Some("14.14.1.6.1".into()),
+                    color: Some("#00ff00".into()),
+                    active: Some(false),
+                    fader: Some(0.0),
+                    cue: None,
+                },
+                Executor {
+                    no: 102,
+                    class: "Master".into(),
+                    obj: Some(1),
+                    name: "Playback 1".into(),
+                    addr: Some("14.13.4.1".into()),
+                    color: None,
+                    active: None,
+                    fader: Some(80.0),
+                    cue: None,
+                },
+            ],
+        );
+        let m = |exec| Mapping {
+            device: "test".into(),
+            control: "Button 1".into(),
+            kind: Kind::Button,
+            midi: note(0),
+            relative: Relative::default(),
+            exec,
+            page: None,
+            led: LedValues::default(),
+            pickup: false,
+        };
+        assert_eq!(feedback(&st, &m(101)).level, Level::Dim);
+        assert_eq!(
+            feedback(&st, &m(102)).level,
+            Level::On,
+            "value from the plugin"
+        );
+        st.apply_osc(OscEvent::Master {
+            key: "14.14.1.6.1".into(),
+            label: "Group 1".into(),
+            token: "FaderMaster".into(),
+            value: Some(30.0),
+            text: None,
+        });
+        assert_eq!(feedback(&st, &m(101)).level, Level::On);
+        st.apply_osc(OscEvent::Master {
+            key: "14.13.4.1".into(),
+            label: "Master 4.1".into(),
+            token: "FaderMaster".into(),
+            value: Some(0.0),
+            text: None,
+        });
+        assert_eq!(feedback(&st, &m(102)).level, Level::Dim);
     }
 
     #[test]

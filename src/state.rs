@@ -265,6 +265,17 @@ impl State {
         let now = now_ms();
         for e in &executors {
             if e.class != "Sequence" {
+                // Groups and masters: the plugin's value is the start value. OSC output only
+                // reports changes.
+                if let (Some(a), Some(f)) = (&e.addr, e.fader) {
+                    if crate::midi::mapping::is_master(&e.class) {
+                        let m = self.masters.entry(a.clone()).or_default();
+                        if now >= m.local_until {
+                            m.values.insert("FaderMaster".into(), f);
+                            m.updated = now;
+                        }
+                    }
+                }
                 continue;
             }
             let Some(no) = e.obj else { continue };

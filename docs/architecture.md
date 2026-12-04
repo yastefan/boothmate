@@ -57,15 +57,15 @@ The plugin sends a page snapshot on connect, on `resync`, when a hooked object c
 - Device profiles `devices/<id>.toml`: control groups (button, fader, encoder, display) with note/CC/pitch bend addresses and a feedback type. Reference profiles: Akai APC mini mk2 (RGB pads by palette, brightness by channel) and Mackie Control (motor faders as pitch bend with touch notes, LED rings, scribble strips). A built-in virtual controller in the web UI (switchable) uses the same path.
 - Devices without a profile: learned controls get mirrored feedback (LED 127/0, fader value). CC controls are guessed from the values while learning (absolute fader, 0/127 button, relative encoder) and can be changed in the mapping list.
 - MIDI learn: start learn, move a control, then click an executor in the UI or press its key / move its fader in grandMA3 (the OSC event is matched to the executor via the plugin's page snapshot). Learn stays on for the next control.
-- Mappings in `midi.toml`: device (profile id or port name), control, kind, MIDI address, executor, page (absent = follow the current page), optional `led` values (on/dim/off) that replace the device's LED feedback for buttons.
+- Mappings in `midi.toml`: device (profile id or port name), control, kind, MIDI address, executor, page (absent = follow the current page), optional `led` values (on/dim/off) that replace the device's LED feedback for buttons, optional `pickup = true` for faders (soft takeover: a move is only sent once the fader reaches or crosses the grandMA3 value, or while it is still attached, i.e. grandMA3 still has the value sent last, within 2 %). The mapping list can edit several selected rows at once (page, pick up, LED values, delete).
 - Presets in `presets/<name>.toml` (`src/midi/preset.rs`): name, source device and the mappings of one controller; loading rewrites `device` to the chosen controller and adds or replaces mappings.
 - Controllers switched off in the UI: `midi.disabled` in `boothmate.toml` (exact port names); the port thread keeps listing them but does not open them.
 - Feedback is computed from the state on every change and sent as a diff per control:
 
 | Element | From grandMA3 | Sent as |
 | --- | --- | --- |
-| RGB button | Appearance colour + running state | Nearest palette colour; bright = running, dim = assigned, off = empty |
-| LED button | Running state | Profile values for on / dim / off |
+| RGB button | Appearance colour + running state (groups and masters: value > 0) | Nearest palette colour; bright = running, dim = assigned, off = empty |
+| LED button | Running state (groups and masters: value > 0) | Profile values for on / dim / off |
 | Motor fader | Fader value 0-100 | Pitch bend or CC; held while touched and 400 ms after the last move |
 | Endless encoder | Fader value | CC for the LED ring; input relative, sent as `/PageX/EncoderY` |
 | Display | Executor name | SysEx template per device profile |

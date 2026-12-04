@@ -132,7 +132,11 @@ async fn assign(Ax(app): Ax<Arc<App>>, Json(r): Json<AssignReq>) -> impl IntoRes
 
 #[derive(Deserialize)]
 struct MappingReq {
-    index: usize,
+    /// One mapping, or several with `indices` (the same change for all of them).
+    #[serde(default)]
+    index: Option<usize>,
+    #[serde(default)]
+    indices: Vec<usize>,
     #[serde(default)]
     delete: bool,
     /// true: follow the current page.
@@ -143,41 +147,71 @@ struct MappingReq {
     relative: Option<Relative>,
     /// Replaces the LED values (empty object = device defaults).
     led: Option<mapping::LedValues>,
+    /// Sets single LED values and keeps the others (several mappings at once).
+    led_set: Option<mapping::LedValues>,
+    /// Faders pick up the grandMA3 value.
+    pickup: Option<bool>,
 }
 
 async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl IntoResponse {
+    let mut indices = r.indices.clone();
+    indices.extend(r.index);
+    indices.sort_unstable();
+    indices.dedup();
     let mut found = false;
     app.update(|st| {
-        if r.index >= st.midi.mappings.len() {
+        let n = st.midi.mappings.len();
+        if indices.is_empty() || indices.iter().any(|i| *i >= n) {
             return;
         }
         found = true;
         if r.delete {
-            st.midi.mappings.remove(r.index);
+            for i in indices.iter().rev() {
+                st.midi.mappings.remove(*i);
+            }
         } else {
-            let m = &mut st.midi.mappings[r.index];
-            if r.follow == Some(true) {
-                m.page = None;
-            }
-            if let Some(p) = r.page {
-                m.page = Some(p);
-            }
-            if let Some(k) = r.kind {
-                m.kind = k;
-            }
-            if let Some(rel) = r.relative {
-                m.relative = rel;
-            }
-            if let Some(led) = r.led {
-                m.led = led;
+            for i in &indices {
+                edit_one(&mut st.midi.mappings[*i], &r);
             }
         }
+        let mappings = &st.midi.mappings;
+        st.midi.pickup_wait.retain(|w| {
+            mappings
+                .iter()
+                .any(|m| m.pickup && m.device == w.device && m.control == w.control)
+        });
         st.midi.rev += 1;
     });
     if found {
         (StatusCode::OK, "ok")
     } else {
         (StatusCode::NOT_FOUND, "no such mapping")
+    }
+}
+
+fn edit_one(m: &mut mapping::Mapping, r: &MappingReq) {
+    if r.follow == Some(true) {
+        m.page = None;
+    }
+    if let Some(p) = r.page {
+        m.page = Some(p);
+    }
+    if let Some(k) = r.kind {
+        m.kind = k;
+    }
+    if let Some(rel) = r.relative {
+        m.relative = rel;
+    }
+    if let Some(led) = r.led {
+        m.led = led;
+    }
+    if let Some(set) = r.led_set {
+        m.led.on = set.on.or(m.led.on);
+        m.led.dim = set.dim.or(m.led.dim);
+        m.led.off = set.off.or(m.led.off);
+    }
+    if let Some(p) = r.pickup {
+        m.pickup = p;
     }
 }
 

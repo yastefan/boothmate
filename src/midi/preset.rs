@@ -157,6 +157,7 @@ mod tests {
                 on: Some(5),
                 ..Default::default()
             },
+            pickup: false,
         }
     }
 
