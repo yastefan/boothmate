@@ -63,6 +63,14 @@ if [ -n "$old_lua" ] && [ "$old_lua" != "$(cat "$dir/Boothmate/lua/boothmate.lua
 fi
 
 pkill -x boothmate-mac 2>/dev/null && sleep 1 || true
+app="$dir/Boothmate/Boothmate.app"
+if [ -d "$app" ]; then
+  echo "Starting $branch (build $run) as $app"
+  echo "Quit it from the menu bar icon. Log: $dir/Boothmate/logs/"
+  open -n "$app"
+  exit 0
+fi
+# Builds before the app bundle: a plain binary, run in this Terminal.
 echo "Starting $branch (build $run). Ctrl+C to stop."
 # Builds with a window open it themselves; older ones need the browser.
 if ! "$dir/Boothmate/boothmate-mac" --help | grep -q -- --no-window; then

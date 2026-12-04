@@ -68,6 +68,8 @@
   .small { font-size: 11px; color: var(--muted); text-align: center; }
   /* Executor bar laid out like grandMA3: sections of 5 columns x 4 rows, row 4xx on top, 1xx at the bottom. */
   .wing { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+  /* Spans the whole row above the sections, so they keep their columns. */
+  .wing-note { grid-column: 1 / -1; margin: 0; }
   /* Each section of 5 is its own framed well; neighbouring sections alternate in shade. */
   .block { max-width: 100%; overflow-x: auto; background: #101216; border: 1px solid #2f3742; border-radius: 10px; padding: 6px 8px 8px; }
   .block.alt { background: #181c24; border-color: #3a4351; }
@@ -505,7 +507,7 @@ function render(st) {
     execs.set(e.no, tile({ top: e.no, right: `${shortClass(e.class)} ${e.obj ?? ""}`, name: (seq && seq.name) || e.name, cue: seq ? [seq.cue, seqState(seq)].filter(Boolean).join(" · ") : (master ? master.text : e.cue), color: e.color, seq, value, exec: e.no, maps, row: Math.floor(e.no / 100) }));
   });
   document.querySelectorAll(".exec-title").forEach(h => h.textContent = st.page != null ? `Executors on page ${st.page}` : "Executors");
-  const barHtml = (execs.size ? "" : `<div class="empty" style="flex-basis: 100%">No executor data yet. Start the Lua plugin in grandMA3: <code>Plugin "boothmate"</code></div>`) + executorBar(execs);
+  const barHtml = (execs.size ? "" : `<p class="hint wing-note">No executor data yet. Start the Lua plugin in grandMA3: <code>Plugin "boothmate"</code></p>`) + executorBar(execs);
   document.querySelectorAll(".exec-bar").forEach(el => setHtml(el, barHtml));
 
   const seqs = Object.entries(st.sequences).filter(([no]) => !shown.has(no)).map(([no, s]) =>

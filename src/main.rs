@@ -2,6 +2,7 @@
 
 #[cfg(any(target_os = "macos", windows))]
 mod autostart;
+mod bundle;
 mod cdj;
 mod config;
 mod log;
@@ -78,17 +79,15 @@ and switches start at login on or off. --background starts with the window hidde
 on the network. --check prints what Boothmate understands in a capture.
 
 Reads boothmate.toml, midi.toml, ma-profiles/, devices/ and lua/ from the data folder. The default data folder is
-the folder that holds the binary.";
+the folder that holds the binary (on macOS the folder that holds Boothmate.app).";
 
-/// The data folder: `--dir`, else next to the binary. During development (`cargo run`) the
+/// The data folder: `--dir`, else next to the binary (next to Boothmate.app on macOS). During development (`cargo run`) the
 /// binary sits in target/, so fall back to the current folder when it has `ma-profiles/`.
 fn data_dir(arg: Option<PathBuf>) -> PathBuf {
     if let Some(d) = arg {
         return d;
     }
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()));
+    let exe_dir = bundle::exe_dir();
     if let Some(d) = &exe_dir {
         if d.join("ma-profiles").is_dir() {
             return d.clone();
