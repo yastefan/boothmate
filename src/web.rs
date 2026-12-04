@@ -60,6 +60,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/midi/preset/save", post(save_preset))
         .route("/api/midi/preset/load", post(load_preset))
         .route("/api/midi/preset/delete", post(delete_preset))
+        .route("/api/midi/preset/export/{*file}", get(export_preset))
+        .route("/api/midi/preset/import", post(import_preset))
         .route("/api/cdj/simulate", post(simulate_cdj))
         .route("/api/cdj/record", post(record_cdj))
         .route("/api/cdj/track/{key}", get(cdj_track))
@@ -343,6 +345,53 @@ async fn load_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl In
 async fn delete_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
     match crate::midi::preset::delete(&app.dir, &r.file) {
         Ok(()) => (StatusCode::OK, "ok".to_string()),
+        Err(e) => (StatusCode::BAD_REQUEST, e),
+    }
+}
+
+/// A preset file as a download.
+async fn export_preset(Ax(app): Ax<Arc<App>>, Path(file): Path<String>) -> impl IntoResponse {
+    match crate::midi::preset::text(&app.dir, &file) {
+        Ok(text) => {
+            let name: String = file
+                .trim_start_matches(crate::midi::preset::BUILTIN)
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                .collect();
+            (
+                StatusCode::OK,
+                [
+                    (
+                        axum::http::header::CONTENT_TYPE,
+                        "application/toml; charset=utf-8".to_string(),
+                    ),
+                    (
+                        axum::http::header::CONTENT_DISPOSITION,
+                        format!("attachment; filename=\"{name}\""),
+                    ),
+                ],
+                text,
+            )
+                .into_response()
+        }
+        Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct ImportReq {
+    /// File name it came from (used when the preset has no name).
+    #[serde(default)]
+    name: String,
+    text: String,
+}
+
+async fn import_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<ImportReq>) -> impl IntoResponse {
+    match crate::midi::preset::import(&app.dir, &r.name, &r.text) {
+        Ok(file) => {
+            crate::log::info(&format!("MIDI: imported preset {file}"));
+            (StatusCode::OK, file)
+        }
         Err(e) => (StatusCode::BAD_REQUEST, e),
     }
 }
