@@ -36,7 +36,9 @@ end
 
 local appearances = {
   object("Appearance", "14.6.1", { no = 1, name = "Red", BackRGBA = "FF0000FF" }),
-  object("Appearance", "14.6.2", { no = 2, name = "Blue", BackRGBA = "0040FFFF" }),
+  -- Picked like in onPC 2.5: Color and ImageRGBA set, no background.
+  object("Appearance", "14.6.2", { no = 2, name = "Blue", BackRGBA = "None",
+    Color = "0.0000000000,0.2509803922,1.0000000000,1.0000000000", ImageRGBA = "0040FFFF" }),
 }
 
 local function sequence(no, name, cues, app)
