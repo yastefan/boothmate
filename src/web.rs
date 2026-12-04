@@ -55,6 +55,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/midi/mapping", post(edit_mapping))
         .route("/api/midi/test", post(test_midi))
         .route("/api/midi/port", post(set_port))
+        .route("/api/midi/colors", post(set_colors))
         .route("/api/midi/presets", get(list_presets))
         .route("/api/midi/preset/save", post(save_preset))
         .route("/api/midi/preset/load", post(load_preset))
@@ -151,6 +152,36 @@ struct MappingReq {
     led_set: Option<mapping::LedValues>,
     /// Faders pick up the grandMA3 value.
     pickup: Option<bool>,
+    /// Buttons take LED values from the controller's colour table.
+    color_led: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct ColorsReq {
+    device: String,
+    colors: Vec<mapping::ColorLed>,
+}
+
+/// Replaces a controller's colour table (LED values by executor colour).
+async fn set_colors(Ax(app): Ax<Arc<App>>, Json(r): Json<ColorsReq>) -> impl IntoResponse {
+    if r.device.is_empty() {
+        return (StatusCode::BAD_REQUEST, "pick a controller");
+    }
+    if r.colors
+        .iter()
+        .any(|c| crate::midi::device::parse_color(&c.color).is_none())
+    {
+        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb");
+    }
+    app.update(|st| {
+        if r.colors.is_empty() {
+            st.midi.colors.remove(&r.device);
+        } else {
+            st.midi.colors.insert(r.device.clone(), r.colors.clone());
+        }
+        st.midi.rev += 1;
+    });
+    (StatusCode::OK, "ok")
 }
 
 async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl IntoResponse {
@@ -213,6 +244,9 @@ fn edit_one(m: &mut mapping::Mapping, r: &MappingReq) {
     if let Some(p) = r.pickup {
         m.pickup = p;
     }
+    if let Some(c) = r.color_led {
+        m.color_led = c;
+    }
 }
 
 #[derive(Deserialize)]
@@ -266,8 +300,12 @@ struct PresetReq {
 
 /// Saves the mappings of one controller as a preset in presets/.
 async fn save_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
-    let all = app.state.lock().unwrap().midi.mappings.clone();
-    match crate::midi::preset::save(&app.dir, &r.name, &r.device, &all) {
+    let (all, colors) = {
+        let st = app.state.lock().unwrap();
+        let colors = st.midi.colors.get(&r.device).cloned().unwrap_or_default();
+        (st.midi.mappings.clone(), colors)
+    };
+    match crate::midi::preset::save(&app.dir, &r.name, &r.device, &all, &colors) {
         Ok(file) => {
             crate::log::info(&format!("MIDI: saved preset {file}"));
             (StatusCode::OK, file)
@@ -288,6 +326,11 @@ async fn load_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl In
     let mut n = 0;
     app.update(|st| {
         n = crate::midi::preset::apply(&preset, &r.device, r.replace, &mut st.midi.mappings);
+        if !preset.colors.is_empty() {
+            st.midi
+                .colors
+                .insert(r.device.clone(), preset.colors.clone());
+        }
         st.midi.rev += 1;
     });
     crate::log::info(&format!(

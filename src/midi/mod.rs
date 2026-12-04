@@ -25,25 +25,22 @@ pub fn mappings_path(dir: &Path) -> PathBuf {
     dir.join("midi.toml")
 }
 
-pub fn load_mappings(dir: &Path) -> Vec<mapping::Mapping> {
+pub fn load_mappings(dir: &Path) -> MappingFile {
     let path = mappings_path(dir);
     let Ok(text) = std::fs::read_to_string(&path) else {
-        return vec![];
+        return MappingFile::default();
     };
     match toml::from_str::<MappingFile>(&text) {
-        Ok(f) => f.mapping,
+        Ok(f) => f,
         Err(e) => {
             crate::log::warn(&format!("MIDI: {}: {e}", path.display()));
-            vec![]
+            MappingFile::default()
         }
     }
 }
 
-fn save_mappings(dir: &Path, mappings: &[mapping::Mapping]) {
-    let file = MappingFile {
-        mapping: mappings.to_vec(),
-    };
-    let text = match toml::to_string(&file) {
+fn save_mappings(dir: &Path, file: &MappingFile) {
+    let text = match toml::to_string(file) {
         Ok(t) => format!("# MIDI mappings, written by Boothmate.\n\n{t}"),
         Err(e) => {
             crate::log::warn(&format!("MIDI: cannot save mappings: {e}"));
@@ -108,7 +105,9 @@ impl Device {
 /// port thread and closes all ports. Mappings stay.
 pub async fn run(app: Arc<App>, mut test_rx: mpsc::UnboundedReceiver<Vec<u8>>) {
     app.update(|st| {
-        st.midi.mappings = load_mappings(&app.dir);
+        let file = load_mappings(&app.dir);
+        st.midi.mappings = file.mapping;
+        st.midi.colors = file.colors;
         st.midi.disabled = app.config.midi.disabled.clone();
     });
     let mut first = true;
@@ -226,8 +225,14 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
             sent_disabled = disabled;
         }
         if rev != saved_rev {
-            let m = app.state.lock().unwrap().midi.mappings.clone();
-            save_mappings(&app.dir, &m);
+            let file = {
+                let st = app.state.lock().unwrap();
+                MappingFile {
+                    mapping: st.midi.mappings.clone(),
+                    colors: st.midi.colors.clone(),
+                }
+            };
+            save_mappings(&app.dir, &file);
             saved_rev = rev;
         }
         send_feedback(&app, &mut devices, &cmd);

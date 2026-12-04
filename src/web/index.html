@@ -165,7 +165,8 @@
   .prow { display: flex; gap: 6px; }
   input:not([type]), input[type=number] { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 2px 6px; }
   .leds { display: flex; gap: 4px; align-items: center; }
-  .leds input { width: 3.6em; padding: 2px 4px; }
+  .leds input[type=number] { width: 3.6em; padding: 2px 4px; }
+  .leds .opt { gap: 4px; margin-left: 6px; white-space: nowrap; color: var(--muted); }
   .leds input::placeholder { color: #5b6470; }
   .ctls { display: flex; flex-direction: column; gap: 6px; }
   .ctl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
@@ -188,6 +189,10 @@
   .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; margin-bottom: 8px; background: #1b2433; border: 1px solid #34507a; border-radius: 8px; }
   .bulk[hidden] { display: none; }
   .bulk .grp { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  table.coltab { width: auto; margin-top: 6px; }
+  .coltab td { padding: 3px 8px 3px 0; } .coltab input[type=color] { width: 44px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+  .coltab input[type=number] { width: 4em; }
+  .grp { display: flex; align-items: center; gap: 6px; color: var(--muted); }
   .pickwait { font-size: 11px; color: var(--warn); margin-left: 6px; white-space: nowrap; }
   #maps tr.hot td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   #maps tr.hot { animation: hot .6s ease-out; }
@@ -331,6 +336,10 @@
         <div class="setcol grow">
           <h3>Controllers</h3>
           <div id="ports" class="ctls"></div>
+          <h3 style="margin-top: 14px;">LED colours</h3>
+          <p class="muted small-l" style="margin-left: 0;">MIDI values that show a colour on the controller, for buttons set to "by colour" in the mapping list. The entry nearest to the executor colour is used; an empty dim keeps the mapping's dim value.</p>
+          <div class="prow"><label class="grp">Controller <select id="col-dev"></select></label><button id="col-add">Add colour</button><button id="col-page" title="Adds every executor colour of the current page that is not in the table yet">Add colours from this page</button></div>
+          <table class="coltab"><tbody id="col-table"></tbody></table>
         </div>
         <div class="setcol">
           <h3>Learn</h3>
@@ -366,9 +375,11 @@
       <div class="cardhead"><h2 id="maps-title">Mappings</h2><span class="muted">Click a column to sort. The control moved last is highlighted.</span></div>
       <div class="bulk" id="bulk" hidden>
         <b id="bulk-n"></b>
+        <span class="grp">Type <select id="bulk-kind"><option value="">change&hellip;</option><option>button</option><option>fader</option><option>encoder</option></select></span>
         <span class="grp">Page <select id="bulk-page"></select></span>
         <span class="grp" title="Faders only: pick up the grandMA3 value instead of jumping">Pick up <button id="bulk-pick-on">On</button><button id="bulk-pick-off">Off</button></span>
         <span class="grp" title="Buttons only. Empty fields keep each mapping's value.">LED <span class="leds"><input type="number" min="0" max="127" placeholder="on" id="bulk-on"><input type="number" min="0" max="127" placeholder="dim" id="bulk-dim"><input type="number" min="0" max="127" placeholder="off" id="bulk-off"></span><button id="bulk-led">Set</button><button id="bulk-led-reset" title="Back to the controller's own LED values">Reset</button></span>
+        <span class="grp" title="Buttons only: LED values from the controller's colour table">By colour <button id="bulk-col-on">On</button><button id="bulk-col-off">Off</button></span>
         <span class="right"><button id="bulk-del">Delete</button> <button id="bulk-none">Clear selection</button></span>
       </div>
       <table class="sortable"><thead id="maps-head"><tr><th class="selcol"><input type="checkbox" id="sel-all" title="Select all"></th><th data-sort="device">Controller</th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th title="Faders: no jump. The fader takes over once it reaches the value grandMA3 has.">Pick up</th><th title="MIDI values (0-127) for the button LED: on = running, dim = assigned but off, off = empty executor. Empty = the controller's default.">LED on / dim / off</th><th></th></tr></thead><tbody id="maps"></tbody></table>
@@ -707,7 +718,7 @@ function renderMidi(st) {
     <td>${x.exec}</td>
     <td><select data-i="${i}" data-f="page"><option value="follow"${x.page == null ? " selected" : ""}>follow</option>${x.page != null ? `<option selected>${x.page}</option>` : ""}${st.page != null && st.page !== x.page ? `<option>${st.page}</option>` : ""}</select></td>
     <td>${x.kind === "fader" ? `<label class="opt"><input type="checkbox" data-i="${i}" data-f="pickup"${x.pickup ? " checked" : ""}></label>${pickWait(st, x)}` : ""}</td>
-    <td>${x.kind === "button" ? `<div class="leds">${["on", "dim", "off"].map(k => `<input type="number" min="0" max="127" placeholder="${k}" title="LED ${k}" data-i="${i}" data-f="led" data-k="${k}" value="${x.led && x.led[k] != null ? x.led[k] : ""}">`).join("")}</div>` : ""}</td>
+    <td>${x.kind === "button" ? `<div class="leds">${["on", "dim", "off"].map(k => `<input type="number" min="0" max="127" placeholder="${k}" title="LED ${k}" data-i="${i}" data-f="led" data-k="${k}" value="${x.led && x.led[k] != null ? x.led[k] : ""}">`).join("")}<label class="opt" title="On and dim from the controller's colour table (MIDI settings, LED colours), by executor colour"><input type="checkbox" data-i="${i}" data-f="color_led"${x.color_led ? " checked" : ""}> by colour</label></div>` : ""}</td>
     <td><button data-del="${i}">Delete</button></td></tr>`; }).join("") || `<tr><td colspan="9" class="muted">No mappings yet. Press Learn.</td></tr>`);
   $("maps-title").textContent = `Mappings (${m.mappings.length})`;
   renderBulk(st);
@@ -759,7 +770,7 @@ function renderBulk(st) {
   setHtml($("bulk-page"), `<option value="">change\u2026</option><option value="follow">follow</option>${pages.map(p => `<option value="${p}">${p}</option>`).join("")}<option value="other">other\u2026</option>`);
   const faders = sel.some(x => x.kind === "fader"), buttons = sel.some(x => x.kind === "button");
   $("bulk-pick-on").disabled = $("bulk-pick-off").disabled = !faders;
-  $("bulk-led").disabled = $("bulk-led-reset").disabled = !buttons;
+  $("bulk-led").disabled = $("bulk-led-reset").disabled = $("bulk-col-on").disabled = $("bulk-col-off").disabled = !buttons;
 }
 const bulk = body => post("/api/midi/mapping", { indices: selIndices(), ...body });
 $("bulk-page").onchange = e => {
@@ -782,6 +793,9 @@ $("bulk-led").onclick = () => {
   if (Object.keys(led_set).length) bulkKind("button", { led_set });
 };
 $("bulk-led-reset").onclick = () => bulkKind("button", { led: {} });
+$("bulk-col-on").onclick = () => bulkKind("button", { color_led: true });
+$("bulk-col-off").onclick = () => bulkKind("button", { color_led: false });
+$("bulk-kind").onchange = e => { const v = e.target.value; e.target.value = ""; if (v) bulk({ kind: v }); };
 $("bulk-del").onclick = () => {
   const n = selIndices().length;
   if (n && confirm(`Delete ${n} mapping${n === 1 ? "" : "s"}?`)) { bulk({ delete: true }); selected.clear(); }
@@ -826,12 +840,18 @@ async function loadPresets() {
   try { presets = await (await fetch("/api/midi/presets")).json(); } catch (e) { return; }
   if (last) renderPresets(last);
 }
-function renderPresets(st) {
+// Controllers to pick from: ports (in use first), mapped ones and the virtual controller.
+function controllerIds(st) {
   const m = st.midi, ids = [];
   for (const p of [...m.ports].sort((a, b) => b.enabled - a.enabled)) ids.push([portId(p), p.port === "Boothmate (virtual)" ? "Boothmate virtual port" : p.name]);
   for (const x of m.mappings) ids.push([x.device, deviceName(st, x.device)]);
+  for (const id of Object.keys(m.colors)) ids.push([id, deviceName(st, id)]);
   if (st.modules.virtual_controller) ids.push(["test", "Virtual controller"]);
-  const uniq = [...new Map(ids).entries()];
+  return [...new Map(ids).entries()];
+}
+function renderPresets(st) {
+  const uniq = controllerIds(st);
+  renderColors(st, uniq);
   const dev = $("pre-dev"), cur = dev.value;
   setHtml(dev, uniq.map(([id, name]) => opt(id, cur, name)).join("") || `<option value="">No controller</option>`);
   const pf = $("pre-file"), curF = pf.value;
@@ -839,6 +859,37 @@ function renderPresets(st) {
   $("pre-load").disabled = $("pre-del").disabled = !presets.length || !uniq.length;
   $("pre-save").disabled = !uniq.length;
 }
+// LED colour table of one controller.
+function renderColors(st, uniq) {
+  const dev = $("col-dev"), cur = dev.value;
+  setHtml(dev, uniq.map(([id, name]) => opt(id, cur, name)).join("") || `<option value="">No controller</option>`);
+  const list = st.midi.colors[dev.value] || [];
+  $("col-add").disabled = $("col-page").disabled = !uniq.length;
+  setHtml($("col-table"), list.map((c, i) => `<tr><td><input type="color" value="${esc(c.color)}" data-ci="${i}" data-cf="color"></td>
+    <td><label class="grp">on <input type="number" min="0" max="127" value="${c.on}" data-ci="${i}" data-cf="on"></label></td>
+    <td><label class="grp">dim <input type="number" min="0" max="127" placeholder="mapping" value="${c.dim ?? ""}" data-ci="${i}" data-cf="dim"></label></td>
+    <td><button data-cdel="${i}">Remove</button></td></tr>`).join("") || `<tr><td class="muted">No colours for this controller yet.</td></tr>`);
+}
+const colList = () => last ? (last.midi.colors[$("col-dev").value] || []).map(c => ({ ...c })) : [];
+const saveColors = list => post("/api/midi/colors", { device: $("col-dev").value, colors: list });
+const midiVal = v => Math.max(0, Math.min(127, Math.round(+v)));
+$("col-dev").onchange = () => last && render(last);
+$("col-add").onclick = () => saveColors([...colList(), { color: "#ffffff", on: 127 }]);
+$("col-page").onclick = () => {
+  const list = colList(), have = new Set(list.map(c => c.color.toLowerCase()));
+  for (const e of last.executors) if (e.color && !have.has(e.color.toLowerCase())) { have.add(e.color.toLowerCase()); list.push({ color: e.color.toLowerCase(), on: 127 }); }
+  saveColors(list);
+};
+$("col-table").onchange = e => {
+  const t = e.target, i = +t.dataset.ci, f = t.dataset.cf, list = colList();
+  if (!f || !list[i]) return;
+  if (f === "color") list[i].color = t.value;
+  else if (f === "on") list[i].on = midiVal(t.value);
+  else if (t.value === "") delete list[i].dim; else list[i].dim = midiVal(t.value);
+  saveColors(list);
+};
+$("col-table").onclick = e => { const b = e.target.closest("[data-cdel]"); if (b) { const list = colList(); list.splice(+b.dataset.cdel, 1); saveColors(list); } };
+
 const preMsg = t => { $("pre-msg").textContent = t; };
 async function preReq(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -946,7 +997,7 @@ document.addEventListener("click", e => {
 $("maps").onchange = e => {
   const s = e.target, i = +s.dataset.i, f = s.dataset.f;
   if (s.dataset.sel != null) return; // see onclick
-  if (f === "pickup") post("/api/midi/mapping", { index: i, pickup: s.checked });
+  if (f === "pickup" || f === "color_led") post("/api/midi/mapping", { index: i, [f]: s.checked });
   else if (f === "led") {
     const led = {};
     s.closest(".leds").querySelectorAll("input").forEach(x => { if (x.value !== "") led[x.dataset.k] = Math.max(0, Math.min(127, Math.round(+x.value))); });

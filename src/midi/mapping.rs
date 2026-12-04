@@ -28,6 +28,46 @@ pub struct Mapping {
     /// fader only takes over once it reaches or crosses the value grandMA3 has.
     #[serde(default, skip_serializing_if = "is_false")]
     pub pickup: bool,
+    /// Buttons: LED on/dim values from the controller's colour table (by executor colour).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub color_led: bool,
+}
+
+/// One entry of a controller's colour table: the MIDI values that show this colour.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColorLed {
+    /// `#rrggbb`.
+    pub color: String,
+    pub on: u16,
+    /// Value while the executor is not running; unset = the mapping's dim value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dim: Option<u16>,
+}
+
+/// LED values for a button with `color_led`: the table entry nearest to the executor colour.
+/// Without a colour or table entry the control keeps its values.
+pub fn apply_color_led(table: &[ColorLed], fb: &Fb, c: &mut Control) {
+    if c.addr.is_none() || c.kind != Kind::Button {
+        return;
+    }
+    let Some(rgb) = fb.color.as_deref().and_then(super::device::parse_color) else {
+        return;
+    };
+    let entries = table
+        .iter()
+        .filter_map(|e| super::device::parse_color(&e.color).map(|c| (e, c)));
+    let Some((e, _)) = super::device::nearest_color(entries, |(_, c)| *c, rgb) else {
+        return;
+    };
+    let (dim, off) = match c.feedback {
+        Feedback::Led { dim, off, .. } => (dim, off),
+        _ => (0, 0),
+    };
+    c.feedback = Feedback::Led {
+        on: e.on.min(127),
+        dim: e.dim.unwrap_or(dim).min(127),
+        off,
+    };
 }
 
 fn is_false(b: &bool) -> bool {
@@ -124,6 +164,9 @@ impl Mapping {
 pub struct MappingFile {
     #[serde(default)]
     pub mapping: Vec<Mapping>,
+    /// Colour tables per device id (see [`Mapping::color_led`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub colors: BTreeMap<String, Vec<ColorLed>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -212,6 +255,8 @@ pub struct MidiState {
     /// Port names switched off (saved as `midi.disabled`).
     pub disabled: Vec<String>,
     pub mappings: Vec<Mapping>,
+    /// Colour tables per device id, saved with the mappings.
+    pub colors: BTreeMap<String, Vec<ColorLed>>,
     pub learn: Option<Learn>,
     /// Feedback per device id and control name.
     pub feedback: BTreeMap<String, BTreeMap<String, Fb>>,
@@ -326,9 +371,22 @@ pub fn on_input(
 
 /// Pick-up check for one fader move; keeps the list of waiting faders for the UI.
 fn pick_up(st: &mut State, m: &Mapping, value: f32) -> bool {
-    let current = feedback(st, m).value;
     let key = (m.device.clone(), m.control.clone());
-    let take = st.midi.pickup.entry(key).or_default().take(value, current);
+    let p = st.midi.pickup.entry(key).or_default();
+    // A sequence that is off puts out nothing, whatever its fader says: pick it up at 0, so
+    // that moving up from the bottom starts it without a jump. While attached, the fader
+    // value counts (the sequence starts only after the first move).
+    let current = if p.sent.is_none() && sequence_off(st, m) {
+        Some(0.0)
+    } else {
+        feedback(st, m).value
+    };
+    let take = st
+        .midi
+        .pickup
+        .get_mut(&(m.device.clone(), m.control.clone()))
+        .expect("inserted above")
+        .take(value, current);
     st.midi
         .pickup_wait
         .retain(|w| !(w.device == m.device && w.control == m.control));
@@ -340,6 +398,19 @@ fn pick_up(st: &mut State, m: &Mapping, value: f32) -> bool {
         });
     }
     take
+}
+
+/// Whether the mapped executor holds a sequence that is known to be off.
+fn sequence_off(st: &State, m: &Mapping) -> bool {
+    if m.page.is_some() && m.page != st.page {
+        return false;
+    }
+    st.executors
+        .iter()
+        .find(|e| e.no == m.exec && e.class == "Sequence")
+        .and_then(|e| e.obj)
+        .and_then(|o| st.sequences.get(&o))
+        .is_some_and(|s| s.playback == Playback::Off)
 }
 
 fn learn_control(learn: &mut Learn, device: &str, control: &Control, generic: bool, input: Input) {
@@ -401,12 +472,12 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
         .ok_or("move a control on the MIDI controller first")?;
     let follow = learn.follow;
     // Learning the same control again keeps its LED values and pick-up setting.
-    let (led, pickup) = st
+    let (led, pickup, color_led) = st
         .midi
         .mappings
         .iter()
         .find(|m| m.device == c.device && m.control == c.control)
-        .map(|m| (m.led, m.pickup))
+        .map(|m| (m.led, m.pickup, m.color_led))
         .unwrap_or_default();
     let mapping = Mapping {
         device: c.device,
@@ -422,6 +493,7 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
         },
         led,
         pickup,
+        color_led,
     };
     if let Some(learn) = st.midi.learn.as_mut() {
         learn.done = Some(format!("{} -> {}", mapping.control, target_name(&mapping)));
@@ -466,7 +538,9 @@ pub fn apply_local(st: &mut State, action: &Action) -> bool {
             s.faders.insert("FaderMaster".into(), new);
             s.updated = now;
             s.local_until = now + crate::state::LOCAL_FADER_MS;
-            return (v <= 0.0) != (new <= 0.0);
+            // A move of an off sequence's fader may start it, also away from a value > 0.
+            let off = s.playback == Playback::Off && new > 0.0;
+            return off || (v <= 0.0) != (new <= 0.0);
         }
     }
     if let Some(m) = e.addr.as_ref().and_then(|a| st.masters.get_mut(a)) {
@@ -569,6 +643,7 @@ pub fn device_feedback(
             .iter()
             .find(|m| m.device == device && m.control == name)
     };
+    let table = st.midi.colors.get(device).map(Vec::as_slice).unwrap_or(&[]);
     let mut out = Vec::new();
     if let Some(p) = profile {
         for c in &p.controls {
@@ -578,6 +653,9 @@ pub fn device_feedback(
             let mut c = c.clone();
             if let Some(m) = m {
                 m.led.apply(&mut c);
+                if m.color_led {
+                    apply_color_led(table, &fb, &mut c);
+                }
             }
             out.push((c, fb));
         }
@@ -588,7 +666,11 @@ pub fn device_feedback(
         }
         let mut c = m.control();
         m.led.apply(&mut c);
-        out.push((c, feedback(st, m)));
+        let fb = feedback(st, m);
+        if m.color_led {
+            apply_color_led(table, &fb, &mut c);
+        }
+        out.push((c, fb));
     }
     out
 }
@@ -869,6 +951,7 @@ mod tests {
             page: None,
             led: LedValues::default(),
             pickup: false,
+            color_led: false,
         };
         let mut st = st;
         st.midi.mappings.push(m.clone());
@@ -891,6 +974,56 @@ mod tests {
     }
 
     #[test]
+    fn color_table_sets_led_values() {
+        let mut st = state();
+        st.midi.mappings.push(Mapping {
+            device: "Some Pad".into(),
+            control: "Note 8".into(),
+            kind: Kind::Button,
+            midi: note(8),
+            relative: Relative::default(),
+            exec: 201,
+            page: None,
+            led: LedValues {
+                dim: Some(1),
+                ..Default::default()
+            },
+            pickup: false,
+            color_led: true,
+        });
+        let msgs = |st: &State| {
+            let (c, fb) = device_feedback(st, "Some Pad", None).remove(0);
+            encode(None, &c, &fb)
+        };
+        // No table yet: the mapping's own values.
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 1]]);
+        let e = |color: &str, on, dim| ColorLed {
+            color: color.into(),
+            on,
+            dim,
+        };
+        st.midi.colors.insert(
+            "Some Pad".into(),
+            vec![e("#00ff00", 20, Some(21)), e("#ff0000", 10, None)],
+        );
+        // 201 is red, not running: no dim in the table, so the mapping's dim.
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 1]]);
+        st.apply_osc(OscEvent::SequenceKey {
+            seq: 1,
+            action: "Go+".into(),
+            state: 1,
+            text: "Seq 1;1 Cue".into(),
+        });
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 10]]);
+        // Dark red is still red. Blue 202 (not running) gets the blue entry's dim.
+        st.executors[0].color = Some("#400000".into());
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 10]]);
+        st.midi.mappings[0].exec = 202;
+        st.midi.colors.get_mut("Some Pad").unwrap()[0].color = "#0000ff".into();
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 21]]);
+    }
+
+    #[test]
     fn feedback_follows_state() {
         let mut st = state();
         let m = Mapping {
@@ -903,6 +1036,7 @@ mod tests {
             page: None,
             led: LedValues::default(),
             pickup: false,
+            color_led: false,
         };
         let fb = feedback(&st, &m);
         assert_eq!(fb.level, Level::Dim);
@@ -1013,6 +1147,12 @@ mod tests {
     #[test]
     fn pickup_mapping_in_play() {
         let mut st = state();
+        st.apply_osc(OscEvent::SequenceKey {
+            seq: 1,
+            action: "Go+".into(),
+            state: 1,
+            text: "Seq 1;1 Cue".into(),
+        });
         st.apply_osc(OscEvent::SequenceFader {
             seq: 1,
             token: "FaderMaster".into(),
@@ -1029,6 +1169,7 @@ mod tests {
             page: None,
             led: LedValues::default(),
             pickup: true,
+            color_led: false,
         });
         let p = DeviceProfile::test();
         let c = resolve(&st, "test", Some(&p), &cc(0));
@@ -1045,6 +1186,35 @@ mod tests {
         assert_eq!(mv(&mut st, 70).len(), 1, "crossed 50");
         assert!(st.midi.pickup_wait.is_empty());
         assert_eq!(mv(&mut st, 10).len(), 1, "attached");
+
+        // Sequence switched off with its fader at 80, the controller fader at 30: pull it
+        // down to 0 (nothing is lit), then moving up starts it without a jump.
+        st.apply_osc(OscEvent::SequenceKey {
+            seq: 1,
+            action: "Off".into(),
+            state: 1,
+            text: "Seq 1".into(),
+        });
+        st.apply_page(Some(1), {
+            let mut ex = st.executors.clone();
+            ex[0].fader = Some(80.0);
+            ex[0].active = Some(false);
+            ex
+        });
+        st.sequences.get_mut(&1).unwrap().local_until = 0;
+        st.apply_osc(OscEvent::SequenceFader {
+            seq: 1,
+            token: "FaderMaster".into(),
+            value: 80.0,
+            name: None,
+        });
+        assert!(
+            mv(&mut st, 38).is_empty(),
+            "off = 0, controller at 30: wait"
+        );
+        assert_eq!(mv(&mut st, 1).len(), 1, "near 0");
+        assert_eq!(mv(&mut st, 13).len(), 1, "attached while it starts");
+        assert_eq!(mv(&mut st, 25).len(), 1);
     }
 
     #[test]
@@ -1087,6 +1257,7 @@ mod tests {
             page: None,
             led: LedValues::default(),
             pickup: false,
+            color_led: false,
         };
         assert_eq!(feedback(&st, &m(101)).level, Level::Dim);
         assert_eq!(
