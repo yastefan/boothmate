@@ -305,8 +305,9 @@ impl DeviceProfile {
     }
 }
 
-/// The entry whose colour is nearest to `rgb`, compared at full brightness so that dark
-/// colours keep their hue.
+/// The entry whose colour is nearest to `rgb`: by hue first (compared at full brightness, so
+/// that dark colours keep their hue), then by the colour itself, so that entries of the same hue
+/// in several brightnesses each get their own colour.
 pub fn nearest_color<T>(
     items: impl IntoIterator<Item = T>,
     color: impl Fn(&T) -> [u8; 3],
@@ -317,9 +318,12 @@ pub fn nearest_color<T>(
         c.map(|v| v as f32 * 255.0 / m)
     };
     let want = norm(rgb);
+    let raw = rgb.map(|v| v as f32);
     let d = |c: [u8; 3]| {
-        let c = norm(c);
-        (0..3).map(|i| (c[i] - want[i]).powi(2)).sum::<f32>()
+        let n = norm(c);
+        let hue: f32 = (0..3).map(|i| (n[i] - want[i]).powi(2)).sum();
+        let plain: f32 = (0..3).map(|i| (c[i] as f32 - raw[i]).powi(2)).sum();
+        hue + plain / 4.0
     };
     items
         .into_iter()

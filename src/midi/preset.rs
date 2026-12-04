@@ -1,5 +1,7 @@
 //! Mapping presets: the mappings of one controller saved under a name in `presets/`, to load
-//! onto the same or another controller later (or to ship ready-made ones).
+//! onto the same or another controller later. Built-in presets (the repository's `presets/`
+//! folder) are compiled into Boothmate; they cannot be deleted, and a file of the same name in
+//! the data folder is listed next to them.
 
 use super::mapping::{ColorLed, Mapping};
 use serde::{Deserialize, Serialize};
@@ -25,6 +27,22 @@ pub struct PresetInfo {
     pub name: String,
     pub device: String,
     pub count: usize,
+    /// Shipped with Boothmate (file `builtin/<name>.toml`), read-only.
+    pub builtin: bool,
+}
+
+/// Prefix of built-in preset file names.
+pub const BUILTIN: &str = "builtin/";
+
+/// Presets shipped with Boothmate: file name and text.
+const BUILTINS: &[(&str, &str)] = &[(
+    "midicraft-mix-wing-1.toml",
+    include_str!("../../presets/midicraft-mix-wing-1.toml"),
+)];
+
+fn builtin(file: &str) -> Option<&'static str> {
+    let name = file.strip_prefix(BUILTIN)?;
+    BUILTINS.iter().find(|(f, _)| *f == name).map(|(_, t)| *t)
 }
 
 pub fn dir(data: &Path) -> PathBuf {
@@ -62,15 +80,17 @@ fn path(data: &Path, file: &str) -> Result<PathBuf, String> {
 }
 
 pub fn list(data: &Path) -> Vec<PresetInfo> {
-    let Ok(entries) = std::fs::read_dir(dir(data)) else {
-        return vec![];
-    };
-    let mut out: Vec<PresetInfo> = entries
+    let files = std::fs::read_dir(dir(data))
+        .into_iter()
         .flatten()
-        .filter_map(|e| {
-            let file = e.file_name().to_string_lossy().to_string();
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .chain(BUILTINS.iter().map(|(f, _)| format!("{BUILTIN}{f}")));
+    let mut out: Vec<PresetInfo> = files
+        .filter_map(|file| {
             let p = read(data, &file).ok()?;
             Some(PresetInfo {
+                builtin: file.starts_with(BUILTIN),
                 file,
                 name: p.name,
                 device: p.device,
@@ -78,11 +98,47 @@ pub fn list(data: &Path) -> Vec<PresetInfo> {
             })
         })
         .collect();
-    out.sort_by_key(|p| p.name.to_lowercase());
+    out.sort_by_key(|p| (p.name.to_lowercase(), p.builtin));
     out
 }
 
+/// The text of a preset file (for export).
+pub fn text(data: &Path, file: &str) -> Result<String, String> {
+    if let Some(t) = builtin(file) {
+        return Ok(t.to_string());
+    }
+    let path = path(data, file)?;
+    std::fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))
+}
+
+/// Saves an imported preset file under a free name; returns the file name.
+pub fn import(data: &Path, name_hint: &str, text: &str) -> Result<String, String> {
+    let p: PresetFile = toml::from_str(text).map_err(|e| format!("not a preset: {e}"))?;
+    if p.mapping.is_empty() {
+        return Err("the preset has no mappings".into());
+    }
+    let base = file_name(if p.name.trim().is_empty() {
+        name_hint.trim_end_matches(".toml")
+    } else {
+        &p.name
+    });
+    let stem = base.trim_end_matches(".toml").to_string();
+    std::fs::create_dir_all(dir(data)).map_err(|e| e.to_string())?;
+    let mut file = base;
+    let mut n = 2;
+    while dir(data).join(&file).exists() {
+        file = format!("{stem}-{n}.toml");
+        n += 1;
+    }
+    let path = path(data, &file)?;
+    std::fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    Ok(file)
+}
+
 pub fn read(data: &Path, file: &str) -> Result<PresetFile, String> {
+    if let Some(t) = builtin(file) {
+        return toml::from_str(t).map_err(|e| format!("{file}: {e}"));
+    }
     let path = path(data, file)?;
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
     toml::from_str(&text).map_err(|e| format!("{file}: {e}"))
@@ -123,6 +179,9 @@ pub fn save(
 }
 
 pub fn delete(data: &Path, file: &str) -> Result<(), String> {
+    if file.starts_with(BUILTIN) {
+        return Err("built-in presets cannot be deleted".into());
+    }
     std::fs::remove_file(path(data, file)?).map_err(|e| format!("{file}: {e}"))
 }
 
@@ -146,6 +205,34 @@ pub fn apply(preset: &PresetFile, device: &str, replace: bool, all: &mut Vec<Map
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builtin_presets_parse_and_stay() {
+        let data = std::env::temp_dir().join(format!("bm-builtin-{}", std::process::id()));
+        let shown = list(&data);
+        for (f, _) in BUILTINS {
+            let file = format!("{BUILTIN}{f}");
+            let p = read(&data, &file).unwrap();
+            assert!(!p.mapping.is_empty(), "{f}");
+            assert!(shown.iter().any(|i| i.file == file && i.builtin));
+            assert!(delete(&data, &file).is_err());
+        }
+        let mw = read(&data, "builtin/midicraft-mix-wing-1.toml").unwrap();
+        assert!(!mw.colors.is_empty());
+        // Import: a free name next to an existing one.
+        let t = text(&data, "builtin/midicraft-mix-wing-1.toml").unwrap();
+        assert_eq!(
+            import(&data, "x.toml", &t).unwrap(),
+            "midicraft-mix-wing-1.toml"
+        );
+        assert_eq!(
+            import(&data, "x.toml", &t).unwrap(),
+            "midicraft-mix-wing-1-2.toml"
+        );
+        assert!(import(&data, "x.toml", "nonsense = [").is_err());
+        assert_eq!(list(&data).len(), BUILTINS.len() + 2);
+        let _ = std::fs::remove_dir_all(&data);
+    }
     use crate::midi::device::{Kind, Relative};
     use crate::midi::mapping::LedValues;
     use crate::midi::msg::{Addr, MsgType};
@@ -193,7 +280,7 @@ mod tests {
             m("other", "Pad 1", 201),
         ];
         let file = save(&data, "Club A", "apc", &all, &[]).unwrap();
-        let list = list(&data);
+        let list: Vec<_> = list(&data).into_iter().filter(|p| !p.builtin).collect();
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].name.as_str(), list[0].count), ("Club A", 2));
         let p = read(&data, &file).unwrap();
@@ -210,7 +297,7 @@ mod tests {
         assert_eq!(mine.len(), 2);
 
         delete(&data, &file).unwrap();
-        assert!(super::list(&data).is_empty());
+        assert!(super::list(&data).iter().all(|p| p.builtin));
         assert!(save(&data, "x", "nobody", &all, &[]).is_err());
         let _ = std::fs::remove_dir_all(&data);
     }

@@ -351,6 +351,7 @@
           <div class="presets">
             <label>Controller <select id="pre-dev"></select></label>
             <div class="prow"><select id="pre-file"></select><button id="pre-load" title="Adds the preset's mappings to this controller; a mapping of the same control is replaced">Load</button><button id="pre-del" title="Delete this preset file">Delete</button></div>
+            <div class="prow"><button id="pre-export" title="Download the preset file, to use it on another computer">Export</button><button id="pre-import" title="Add a preset file (.toml) exported from Boothmate">Import&hellip;</button><input type="file" id="pre-import-file" accept=".toml" hidden></div>
             <label class="opt"><input type="checkbox" id="pre-replace"> Replace all mappings of this controller</label>
             <div class="prow"><input id="pre-name" placeholder="Preset name"><button id="pre-save" title="Saves this controller's mappings (with LED values) to presets/">Save as preset</button></div>
             <p id="pre-msg" class="muted small-l" style="margin-left: 0;"></p>
@@ -855,8 +856,12 @@ function renderPresets(st) {
   const dev = $("pre-dev"), cur = dev.value;
   setHtml(dev, uniq.map(([id, name]) => opt(id, cur, name)).join("") || `<option value="">No controller</option>`);
   const pf = $("pre-file"), curF = pf.value;
-  setHtml(pf, presets.map(p => opt(p.file, curF, `${p.name} (${p.count}${p.device ? ", " + deviceName(st, p.device) : ""})`)).join("") || `<option value="">No presets yet</option>`);
-  $("pre-load").disabled = $("pre-del").disabled = !presets.length || !uniq.length;
+  setHtml(pf, presets.map(p => opt(p.file, curF, `${p.name}${p.builtin ? " \u00b7 built-in" : ""} (${p.count}${p.device ? ", " + deviceName(st, p.device) : ""})`)).join("") || `<option value="">No presets yet</option>`);
+  const sel = presets.find(p => p.file === pf.value);
+  $("pre-load").disabled = !presets.length || !uniq.length;
+  $("pre-del").disabled = !sel || sel.builtin;
+  $("pre-del").title = sel && sel.builtin ? "Built-in presets come with Boothmate and cannot be deleted" : "Delete this preset file";
+  $("pre-export").disabled = !sel;
   $("pre-save").disabled = !uniq.length;
 }
 // LED colour table of one controller.
@@ -907,6 +912,15 @@ $("pre-load").onclick = () => {
   const replace = $("pre-replace").checked;
   if (replace && !confirm("Replace all mappings of this controller with the preset?")) return;
   preReq("/api/midi/preset/load", { file: $("pre-file").value, device: $("pre-dev").value, replace });
+};
+$("pre-file").onchange = () => last && renderPresets(last);
+$("pre-export").onclick = () => { const f = $("pre-file").value; if (f) location.href = "/api/midi/preset/export/" + f.split("/").map(encodeURIComponent).join("/"); };
+$("pre-import").onclick = () => $("pre-import-file").click();
+$("pre-import-file").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (await preReq("/api/midi/preset/import", { name: f.name, text: await f.text() })) preMsg(`Imported as presets/${$("pre-msg").textContent}`);
 };
 $("pre-del").onclick = () => {
   const f = $("pre-file").value;

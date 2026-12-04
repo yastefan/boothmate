@@ -1,0 +1,379 @@
+# Boothmate mapping preset, written by Boothmate.
+
+name = "Midicraft Mix Wing 1"
+device = "MIDICRAFT MIX"
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 35 ch 1"
+kind = "fader"
+exec = 201
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 35
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 40 ch 1"
+kind = "button"
+exec = 201
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 40
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 36 ch 1"
+kind = "fader"
+exec = 202
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 36
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 37 ch 1"
+kind = "fader"
+exec = 203
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 37
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 38 ch 1"
+kind = "fader"
+exec = 204
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 38
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 39 ch 1"
+kind = "fader"
+exec = 205
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 39
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 41 ch 1"
+kind = "button"
+exec = 202
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 41
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 42 ch 1"
+kind = "button"
+exec = 203
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 42
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 43 ch 1"
+kind = "button"
+exec = 204
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 43
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 44 ch 1"
+kind = "button"
+exec = 205
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 44
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 45 ch 1"
+kind = "button"
+exec = 101
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 45
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 46 ch 1"
+kind = "button"
+exec = 102
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 46
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 47 ch 1"
+kind = "button"
+exec = 103
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 47
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 48 ch 1"
+kind = "button"
+exec = 104
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 48
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 49 ch 1"
+kind = "button"
+exec = 105
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 49
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 30 ch 1"
+kind = "button"
+exec = 301
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 30
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 31 ch 1"
+kind = "button"
+exec = 302
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 31
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 32 ch 1"
+kind = "button"
+exec = 303
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 32
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 33 ch 1"
+kind = "button"
+exec = 304
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 33
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 34 ch 1"
+kind = "button"
+exec = 305
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 34
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 25 ch 1"
+kind = "fader"
+exec = 301
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 25
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 26 ch 1"
+kind = "fader"
+exec = 302
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 26
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 27 ch 1"
+kind = "fader"
+exec = 303
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 27
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 28 ch 1"
+kind = "fader"
+exec = 304
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 28
+
+[[mapping]]
+device = "MIDICRAFT MIX"
+control = "Note 29 ch 1"
+kind = "fader"
+exec = 305
+pickup = true
+
+[mapping.midi]
+type = "note"
+channel = 1
+number = 29
+
+[[colors]]
+color = "#ffffff"
+on = 17
+dim = 1
+
+[[colors]]
+color = "#e32400"
+on = 18
+dim = 2
+
+[[colors]]
+color = "#d58400"
+on = 19
+dim = 3
+
+[[colors]]
+color = "#fffc41"
+on = 20
+dim = 4
+
+[[colors]]
+color = "#b1dd8c"
+on = 21
+dim = 5
+
+[[colors]]
+color = "#669c35"
+on = 22
+dim = 6
+
+[[colors]]
+color = "#00c7fc"
+on = 23
+dim = 7
+
+[[colors]]
+color = "#00a3d7"
+on = 24
+dim = 8
+
+[[colors]]
+color = "#0061ff"
+on = 25
+dim = 9
+
+[[colors]]
+color = "#0042aa"
+on = 26
+dim = 10
+
+[[colors]]
+color = "#9929bd"
+on = 27
+dim = 11
+
+[[colors]]
+color = "#be38f3"
+on = 28
+dim = 12
+
+[[colors]]
+color = "#e63b7a"
+on = 29
+dim = 13
+
+[[colors]]
+color = "#fff2d5"
+on = 30
+dim = 14
+
+[[colors]]
+color = "#caf0fe"
+on = 31
+dim = 15

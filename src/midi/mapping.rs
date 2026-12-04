@@ -1021,6 +1021,15 @@ mod tests {
         st.midi.mappings[0].exec = 202;
         st.midi.colors.get_mut("Some Pad").unwrap()[0].color = "#0000ff".into();
         assert_eq!(msgs(&st), vec![vec![0x90, 8, 21]]);
+        // Same hue in two brightnesses: each colour finds its own entry.
+        st.midi.colors.insert(
+            "Some Pad".into(),
+            vec![e("#0061ff", 25, Some(9)), e("#0042aa", 26, Some(10))],
+        );
+        st.executors[1].color = Some("#0042aa".into());
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 10]]);
+        st.executors[1].color = Some("#0061ff".into());
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 9]]);
     }
 
     #[test]
