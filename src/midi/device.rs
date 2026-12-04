@@ -295,24 +295,35 @@ impl DeviceProfile {
     /// Nearest palette entry for a colour, compared at full brightness so that dark appearance
     /// colours keep their hue.
     pub fn nearest(&self, rgb: [u8; 3]) -> u8 {
-        let norm = |c: [u8; 3]| {
-            let m = c.iter().copied().max().unwrap_or(0).max(1) as f32;
-            c.map(|v| v as f32 * 255.0 / m)
-        };
-        let want = norm(rgb);
-        self.palette
-            .iter()
-            .filter(|(_, c)| *c != [0, 0, 0])
-            .min_by(|a, b| {
-                let d = |c: [u8; 3]| {
-                    let c = norm(c);
-                    (0..3).map(|i| (c[i] - want[i]).powi(2)).sum::<f32>()
-                };
-                d(a.1).total_cmp(&d(b.1))
-            })
-            .map(|(i, _)| *i)
-            .unwrap_or(127)
+        nearest_color(
+            self.palette.iter().filter(|(_, c)| *c != [0, 0, 0]),
+            |(_, c)| *c,
+            rgb,
+        )
+        .map(|(i, _)| *i)
+        .unwrap_or(127)
     }
+}
+
+/// The entry whose colour is nearest to `rgb`, compared at full brightness so that dark
+/// colours keep their hue.
+pub fn nearest_color<T>(
+    items: impl IntoIterator<Item = T>,
+    color: impl Fn(&T) -> [u8; 3],
+    rgb: [u8; 3],
+) -> Option<T> {
+    let norm = |c: [u8; 3]| {
+        let m = c.iter().copied().max().unwrap_or(0).max(1) as f32;
+        c.map(|v| v as f32 * 255.0 / m)
+    };
+    let want = norm(rgb);
+    let d = |c: [u8; 3]| {
+        let c = norm(c);
+        (0..3).map(|i| (c[i] - want[i]).powi(2)).sum::<f32>()
+    };
+    items
+        .into_iter()
+        .min_by(|a, b| d(color(a)).total_cmp(&d(color(b))))
 }
 
 fn expand(g: &Group, i: u8) -> Result<Control, String> {

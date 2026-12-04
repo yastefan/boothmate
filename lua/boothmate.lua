@@ -41,7 +41,7 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.5.1"
+local VERSION = "0.5.2"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
@@ -94,6 +94,17 @@ local function color(text)
   local scale = (n[1] > 1 or n[2] > 1 or n[3] > 1) and 1 or 255
   local function c(x) return math.max(0, math.min(255, math.floor(x * scale + 0.5))) end
   return string.format("#%02x%02x%02x", c(n[1]), c(n[2]), c(n[3]))
+end
+
+-- The colour of an appearance. A colour picked in grandMA3 2.5 is stored in Color (and
+-- ImageRGBA); BackRGBA is "None" or fully transparent then. Use the background only when it is set.
+local function appearanceColor(app)
+  local back = display(app, "BackRGBA")
+  if back ~= nil and not tostring(back):match("^#?%x%x%x%x%x%x00$") then
+    local c = color(back)
+    if c then return c end
+  end
+  return color(display(app, "Color")) or color(display(app, "ImageRGBA"))
 end
 
 local function kids(h)
@@ -189,7 +200,7 @@ local function readExecutor(n, exec)
   }
   local app = field(obj, "Appearance")
   if app ~= nil then
-    e.color = color(display(app, "BackRGBA"))
+    e.color = appearanceColor(app)
     hook(app)
   end
   e.active = isRunning(obj)

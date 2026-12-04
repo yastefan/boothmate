@@ -55,6 +55,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/midi/mapping", post(edit_mapping))
         .route("/api/midi/test", post(test_midi))
         .route("/api/midi/port", post(set_port))
+        .route("/api/midi/colors", post(set_colors))
         .route("/api/midi/presets", get(list_presets))
         .route("/api/midi/preset/save", post(save_preset))
         .route("/api/midi/preset/load", post(load_preset))
@@ -132,7 +133,11 @@ async fn assign(Ax(app): Ax<Arc<App>>, Json(r): Json<AssignReq>) -> impl IntoRes
 
 #[derive(Deserialize)]
 struct MappingReq {
-    index: usize,
+    /// One mapping, or several with `indices` (the same change for all of them).
+    #[serde(default)]
+    index: Option<usize>,
+    #[serde(default)]
+    indices: Vec<usize>,
     #[serde(default)]
     delete: bool,
     /// true: follow the current page.
@@ -143,41 +148,104 @@ struct MappingReq {
     relative: Option<Relative>,
     /// Replaces the LED values (empty object = device defaults).
     led: Option<mapping::LedValues>,
+    /// Sets single LED values and keeps the others (several mappings at once).
+    led_set: Option<mapping::LedValues>,
+    /// Faders pick up the grandMA3 value.
+    pickup: Option<bool>,
+    /// Buttons take LED values from the controller's colour table.
+    color_led: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct ColorsReq {
+    device: String,
+    colors: Vec<mapping::ColorLed>,
+}
+
+/// Replaces a controller's colour table (LED values by executor colour).
+async fn set_colors(Ax(app): Ax<Arc<App>>, Json(r): Json<ColorsReq>) -> impl IntoResponse {
+    if r.device.is_empty() {
+        return (StatusCode::BAD_REQUEST, "pick a controller");
+    }
+    if r.colors
+        .iter()
+        .any(|c| crate::midi::device::parse_color(&c.color).is_none())
+    {
+        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb");
+    }
+    app.update(|st| {
+        if r.colors.is_empty() {
+            st.midi.colors.remove(&r.device);
+        } else {
+            st.midi.colors.insert(r.device.clone(), r.colors.clone());
+        }
+        st.midi.rev += 1;
+    });
+    (StatusCode::OK, "ok")
 }
 
 async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl IntoResponse {
+    let mut indices = r.indices.clone();
+    indices.extend(r.index);
+    indices.sort_unstable();
+    indices.dedup();
     let mut found = false;
     app.update(|st| {
-        if r.index >= st.midi.mappings.len() {
+        let n = st.midi.mappings.len();
+        if indices.is_empty() || indices.iter().any(|i| *i >= n) {
             return;
         }
         found = true;
         if r.delete {
-            st.midi.mappings.remove(r.index);
+            for i in indices.iter().rev() {
+                st.midi.mappings.remove(*i);
+            }
         } else {
-            let m = &mut st.midi.mappings[r.index];
-            if r.follow == Some(true) {
-                m.page = None;
-            }
-            if let Some(p) = r.page {
-                m.page = Some(p);
-            }
-            if let Some(k) = r.kind {
-                m.kind = k;
-            }
-            if let Some(rel) = r.relative {
-                m.relative = rel;
-            }
-            if let Some(led) = r.led {
-                m.led = led;
+            for i in &indices {
+                edit_one(&mut st.midi.mappings[*i], &r);
             }
         }
+        let mappings = &st.midi.mappings;
+        st.midi.pickup_wait.retain(|w| {
+            mappings
+                .iter()
+                .any(|m| m.pickup && m.device == w.device && m.control == w.control)
+        });
         st.midi.rev += 1;
     });
     if found {
         (StatusCode::OK, "ok")
     } else {
         (StatusCode::NOT_FOUND, "no such mapping")
+    }
+}
+
+fn edit_one(m: &mut mapping::Mapping, r: &MappingReq) {
+    if r.follow == Some(true) {
+        m.page = None;
+    }
+    if let Some(p) = r.page {
+        m.page = Some(p);
+    }
+    if let Some(k) = r.kind {
+        m.kind = k;
+    }
+    if let Some(rel) = r.relative {
+        m.relative = rel;
+    }
+    if let Some(led) = r.led {
+        m.led = led;
+    }
+    if let Some(set) = r.led_set {
+        m.led.on = set.on.or(m.led.on);
+        m.led.dim = set.dim.or(m.led.dim);
+        m.led.off = set.off.or(m.led.off);
+    }
+    if let Some(p) = r.pickup {
+        m.pickup = p;
+    }
+    if let Some(c) = r.color_led {
+        m.color_led = c;
     }
 }
 
@@ -232,8 +300,12 @@ struct PresetReq {
 
 /// Saves the mappings of one controller as a preset in presets/.
 async fn save_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
-    let all = app.state.lock().unwrap().midi.mappings.clone();
-    match crate::midi::preset::save(&app.dir, &r.name, &r.device, &all) {
+    let (all, colors) = {
+        let st = app.state.lock().unwrap();
+        let colors = st.midi.colors.get(&r.device).cloned().unwrap_or_default();
+        (st.midi.mappings.clone(), colors)
+    };
+    match crate::midi::preset::save(&app.dir, &r.name, &r.device, &all, &colors) {
         Ok(file) => {
             crate::log::info(&format!("MIDI: saved preset {file}"));
             (StatusCode::OK, file)
@@ -254,6 +326,11 @@ async fn load_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl In
     let mut n = 0;
     app.update(|st| {
         n = crate::midi::preset::apply(&preset, &r.device, r.replace, &mut st.midi.mappings);
+        if !preset.colors.is_empty() {
+            st.midi
+                .colors
+                .insert(r.device.clone(), preset.colors.clone());
+        }
         st.midi.rev += 1;
     });
     crate::log::info(&format!(

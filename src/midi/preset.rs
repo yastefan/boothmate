@@ -1,7 +1,7 @@
 //! Mapping presets: the mappings of one controller saved under a name in `presets/`, to load
 //! onto the same or another controller later (or to ship ready-made ones).
 
-use super::mapping::Mapping;
+use super::mapping::{ColorLed, Mapping};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -13,6 +13,9 @@ pub struct PresetFile {
     pub device: String,
     #[serde(default)]
     pub mapping: Vec<Mapping>,
+    /// The controller's colour table (LED values by executor colour).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<ColorLed>,
 }
 
 /// A preset in the list of the web UI.
@@ -85,8 +88,14 @@ pub fn read(data: &Path, file: &str) -> Result<PresetFile, String> {
     toml::from_str(&text).map_err(|e| format!("{file}: {e}"))
 }
 
-/// Saves the mappings of `device` as preset `name`; returns the file name.
-pub fn save(data: &Path, name: &str, device: &str, all: &[Mapping]) -> Result<String, String> {
+/// Saves the mappings and colour table of `device` as preset `name`; returns the file name.
+pub fn save(
+    data: &Path,
+    name: &str,
+    device: &str,
+    all: &[Mapping],
+    colors: &[ColorLed],
+) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("give the preset a name".into());
@@ -100,6 +109,7 @@ pub fn save(data: &Path, name: &str, device: &str, all: &[Mapping]) -> Result<St
         name: name.into(),
         device: device.into(),
         mapping,
+        colors: colors.to_vec(),
     };
     let text = toml::to_string(&preset).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir(data)).map_err(|e| e.to_string())?;
@@ -157,6 +167,8 @@ mod tests {
                 on: Some(5),
                 ..Default::default()
             },
+            pickup: false,
+            color_led: false,
         }
     }
 
@@ -180,7 +192,7 @@ mod tests {
             m("apc", "Pad 2", 102),
             m("other", "Pad 1", 201),
         ];
-        let file = save(&data, "Club A", "apc", &all).unwrap();
+        let file = save(&data, "Club A", "apc", &all, &[]).unwrap();
         let list = list(&data);
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].name.as_str(), list[0].count), ("Club A", 2));
@@ -199,7 +211,7 @@ mod tests {
 
         delete(&data, &file).unwrap();
         assert!(super::list(&data).is_empty());
-        assert!(save(&data, "x", "nobody", &all).is_err());
+        assert!(save(&data, "x", "nobody", &all, &[]).is_err());
         let _ = std::fs::remove_dir_all(&data);
     }
 }
