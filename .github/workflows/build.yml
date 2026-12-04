@@ -38,9 +38,19 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo build --locked --release --target aarch64-apple-darwin
           cargo build --locked --release --target x86_64-apple-darwin
-          mkdir -p Boothmate
-          lipo -create -output Boothmate/boothmate-mac \
+          # Boothmate.app, so Finder starts it without Terminal and shows the icon.
+          app=Boothmate/Boothmate.app/Contents
+          mkdir -p "$app/MacOS" "$app/Resources"
+          lipo -create -output "$app/MacOS/boothmate-mac" \
             target/aarch64-apple-darwin/release/boothmate target/x86_64-apple-darwin/release/boothmate
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          sed "s/@VERSION@/$version/g" assets/macos/Info.plist > "$app/Info.plist"
+          plutil -lint "$app/Info.plist"
+          cp assets/icon/boothmate.icns "$app/Resources/"
+          # Ad-hoc signature over the whole bundle (no Apple ID): without it macOS calls the
+          # downloaded app "damaged" instead of offering Open Anyway.
+          codesign --force --deep --sign - Boothmate/Boothmate.app
+          codesign --verify --deep --strict Boothmate/Boothmate.app
       - name: Build (Windows)
         if: matrix.name == 'win'
         shell: bash
@@ -51,11 +61,11 @@ jobs:
       - name: Portable folder
         shell: bash
         run: cp -r ma-profiles devices lua README.md LICENSE Boothmate/
-      # Zipped here so the macOS binary keeps its executable bit.
+      # Zipped here so the macOS binary keeps its executable bit (ditto also keeps the signature).
       - name: Zip
         shell: bash
         run: |
-          if [ "${{ matrix.name }}" = win ]; then 7z a Boothmate-win.zip Boothmate; else zip -r Boothmate-mac.zip Boothmate; fi
+          if [ "${{ matrix.name }}" = win ]; then 7z a Boothmate-win.zip Boothmate; else ditto -c -k --keepParent Boothmate Boothmate-mac.zip; fi
       - uses: actions/upload-artifact@v4
         with:
           name: Boothmate-${{ matrix.name }}

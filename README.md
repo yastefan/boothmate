@@ -20,7 +20,7 @@ Boothmate wants to solve both in one small, robust tool:
 ## Usage
 
 1. Download `Boothmate-mac.zip` or `Boothmate-win.zip` from the [build runs](https://github.com/yastefan/boothmate/actions/workflows/build.yml) or releases and unpack the `Boothmate` folder, for example next to your show files on a USB stick.
-2. Start `boothmate-mac` or `boothmate-win.exe`. Boothmate opens in its own window and puts an icon in the menu bar (macOS) or tray (Windows). Closing the window keeps Boothmate running; the icon's menu shows the window again, opens it in a browser, quits, and switches **Start at Login** (Windows: **Start with Windows**) on or off. Starting Boothmate a second time brings the running one to the front. The Status tab shows the address for a browser or tablet (default <http://127.0.0.1:8088/>, see `web.listen`). Without a window: `--no-window` or `web.window = false` in `boothmate.toml`.
+2. Start `Boothmate.app` (macOS) or `boothmate-win.exe` (Windows). Boothmate opens in its own window and puts an icon in the menu bar (macOS) or tray (Windows). Closing the window keeps Boothmate running; the icon's menu shows the window again, opens it in a browser, quits, and switches **Start at Login** (Windows: **Start with Windows**) on or off. Starting Boothmate a second time brings the running one to the front. The Status tab shows the address for a browser or tablet (default <http://127.0.0.1:8088/>, see `web.listen`). Without a window: `--no-window` or `web.window = false` in `boothmate.toml`.
 3. Import the plugin into your show and start it with `Plugin "boothmate"`. The easy way: press **Copy plugin** in its grandMA3 tab. It puts the plugin into the grandMA3 library of this computer (onPC) or of the stick Boothmate runs from, so the Plugin pool's Import finds it. Or import `lua/boothmate.xml` from the Boothmate folder. From plugin 0.4.0 on, a newer Boothmate offers **Update plugin in grandMA3**: the plugin replaces itself (this runs `ReloadAllPlugins`); save the show afterwards.
 4. Press **Set up in grandMA3** in the grandMA3 tab (plugin 0.3.0 or later). The plugin adds or fixes the two OSC lines and, if timecode is on, the Art-Net timecode input; it never removes anything. From plugin 0.5.0 on it also makes the show start the plugin when it is loaded: a macro *Boothmate autostart* (`Plugin "boothmate"`) and a DMX remote of the same name that fires it at DMX value 0 (address 99.512) on show load. Save the show afterwards. Switch this off with `plugin.autostart = false` in `boothmate.toml`. By hand: in Menu > In & Out > OSC add two OSC lines, both UDP with destination `127.0.0.1`, with **Enable Output** and **Enable Input** on: port `9001` with **Send = Yes** (feedback to Boothmate) and port `8000` with **Receive = Yes** (keys and faders from Boothmate).
 
@@ -54,13 +54,13 @@ The window uses the system web view: WebKit on macOS, Microsoft Edge WebView2 on
 
 Start at login runs this copy of Boothmate, with its data folder, in the background (`--background`: icon only, no window). It is a LaunchAgent in `~/Library/LaunchAgents` on macOS and an entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows. Boothmate on a USB stick only starts when the stick is plugged in at login; after moving the folder, switch it off and on again.
 
-On macOS, allow the unsigned binary once: right-click > Open, or `xattr -d com.apple.quarantine boothmate-mac`.
+On macOS, Boothmate is not signed with an Apple developer ID, so macOS blocks the first start. Allow it once: right-click `Boothmate.app` > Open (on macOS 15 and later: try to open it, then System Settings > Privacy & Security > Open Anyway). Or, before the first start, remove the download flag from the whole folder: `xattr -dr com.apple.quarantine Boothmate`. The data folder is the folder that holds `Boothmate.app`; for command line options run `Boothmate.app/Contents/MacOS/boothmate-mac`.
 
 Boothmate on another machine than grandMA3: point the OSC lines at that machine, set `osc.send` to the console IP and port, set `osc.listen = "0.0.0.0:9001"` and `plugin.host` (the console IP) and `plugin.token` in `boothmate.toml`, and start the plugin with `Plugin "boothmate" "bind=0.0.0.0 token=<same token>"`.
 
 ```
 Boothmate/
-  boothmate-mac, boothmate-win.exe
+  Boothmate.app, boothmate-win.exe
   boothmate.toml        settings, created on first start
   midi.toml             MIDI mappings
   presets/              MIDI mapping presets

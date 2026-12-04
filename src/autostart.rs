@@ -11,7 +11,7 @@ pub const BACKGROUND_FLAG: &str = "--background";
 
 /// The command line that the login item runs.
 fn command(dir: &Path) -> Result<Vec<String>, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("cannot find Boothmate binary: {e}"))?;
+    let exe = crate::bundle::exe().map_err(|e| format!("cannot find Boothmate binary: {e}"))?;
     Ok(vec![
         exe.display().to_string(),
         "--dir".into(),
