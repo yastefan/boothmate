@@ -31,9 +31,7 @@ keys = false
 # The grandMA3 keywords that make the buttons blink (empty = Store, Edit, Assign, Delete, Label,
 # Update, Off, Goto, Select).
 keywords = []
-# What the buttons show while a keyword waits: "blink", or a MIDI value (0-127) sent to every
-# mapped button instead (on RGB pads: the palette colour). Also in the web UI.
-keys_led = "blink"
+# Per controller (MIDI tab, saved in midi.toml): take part or not, blink or a fixed LED value.
 
 [midi]
 # MIDI controllers. Off = no MIDI thread and no port scanning. Also switchable in the web UI.
@@ -174,8 +172,6 @@ pub struct Ma {
     /// grandMA3 keys on controller executors (see `ma_keys`).
     pub keys: bool,
     pub keywords: Vec<String>,
-    /// `"blink"` or a MIDI value (see `ma_keys::parse_led`).
-    pub keys_led: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -213,7 +209,6 @@ impl Default for Ma {
             profile: "auto".into(),
             keys: false,
             keywords: vec![],
-            keys_led: "blink".into(),
         }
     }
 }

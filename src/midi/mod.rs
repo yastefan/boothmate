@@ -113,6 +113,7 @@ pub async fn run(app: Arc<App>, mut test_rx: mpsc::UnboundedReceiver<Vec<u8>>) {
         let file = load_mappings(&app.dir);
         st.midi.mappings = file.mapping;
         st.midi.colors = file.colors;
+        st.midi.keys = file.keys;
         st.midi.disabled = app.config.midi.disabled.clone();
     });
     let mut first = true;
@@ -240,6 +241,7 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
                 MappingFile {
                     mapping: st.midi.mappings.clone(),
                     colors: st.midi.colors.clone(),
+                    keys: st.midi.keys.clone(),
                 }
             };
             save_mappings(&app.dir, &file);

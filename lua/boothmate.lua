@@ -766,8 +766,7 @@ local function modifierCommand(text, page, exec)
   return line .. " At " .. target
 end
 
-local function modifierState()
-  local text = S.modifierOn and cmdText() or nil
+local function modifierState(text)
   local kw = armedKeyword(text)
   local msg = { ev = "modifier", on = S.modifierOn and true or false }
   if kw then msg.keyword = kw; msg.text = text end
@@ -929,12 +928,18 @@ local function loop()
       end
     end
     pcall(servicePending)
-    if anyReady and S.modifierOn ~= nil then
-      local okM, m = pcall(modifierState)
-      local line = okM and json.encode(m) or nil
-      if line and line ~= S.modifierSent then
-        S.modifierSent = line
-        for _, cl in ipairs(S.clients) do if cl.ready then send(cl, m) end end
+    -- Off: nothing is read, only the "off" state is sent once. On: one local read of the
+    -- command line per frame; a message only when it changed.
+    if anyReady and S.modifierOn ~= nil and (S.modifierOn or not S.modifierSent) then
+      local text = S.modifierOn and cmdText() or nil
+      if not S.modifierSent or text ~= S.modifierText then
+        S.modifierText = text
+        local okM, m = pcall(modifierState, text)
+        local line = okM and json.encode(m) or nil
+        if line and line ~= S.modifierSent then
+          S.modifierSent = line
+          for _, cl in ipairs(S.clients) do if cl.ready then send(cl, m) end end
+        end
       end
     end
     if S.updateMacro and not S.stop and socket.gettime() - S.started >= MACRO_CLEANUP_DELAY then

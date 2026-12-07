@@ -359,6 +359,13 @@
           <p class="muted small-l" style="margin-left: 0;">MIDI values that show a colour on the controller, for buttons set to "by colour" in the mapping list. The entry nearest to the executor colour is used; an empty dim keeps the mapping's dim value. "No appearance" is used for executors whose object has no appearance colour.</p>
           <div class="prow"><label class="grp">Controller <select id="col-dev"></select></label><button id="col-add">Add colour</button><button id="col-none" title="LED values for executors whose object has no appearance colour">Add "no appearance"</button><button id="col-page" title="Adds every executor colour of the current page that is not in the table yet">Add colours from this page</button></div>
           <table class="coltab"><tbody id="col-table"></tbody></table>
+          <h3 style="margin-top: 14px;">grandMA3 keys on this controller</h3>
+          <div class="prow" id="dk-row">
+            <label class="opt"><input type="checkbox" id="dk-on"> Takes part</label>
+            <label class="grp">While waiting <select id="dk-mode"><option value="blink">blink</option><option value="value">LED value</option></select></label>
+            <input type="number" min="0" max="127" id="dk-led" style="width: 4em;" title="MIDI value sent to every mapped button while a keyword waits (on RGB pads: the palette colour)" hidden>
+          </div>
+          <p class="muted small-l" style="margin-left: 0;">For the controller picked above. Switch the feature itself on under "grandMA3 keys".</p>
         </div>
         <div class="setcol">
           <h3>Learn</h3>
@@ -368,8 +375,6 @@
           <label class="opt"><input type="checkbox" id="empty-rows" checked> Show empty rows</label>
           <h3>grandMA3 keys</h3>
           <button id="keys-on" class="switch" title="Press Store, Edit, Assign, Delete, Label, Update, Off, Goto or Select in grandMA3: the executor buttons blink, and the next button press picks that executor.">grandMA3 keys</button>
-          <label class="opt">While waiting <select id="keys-led-mode"><option value="blink">blink</option><option value="value">LED value</option></select>
-            <input type="number" min="0" max="127" id="keys-led" style="width: 4em;" title="MIDI value sent to every mapped button while a keyword waits (on RGB pads: the palette colour)" hidden></label>
           <p class="muted small-l" id="keys-note"></p>
           <h3>Presets</h3>
           <div class="presets">
@@ -968,12 +973,33 @@ function renderColors(st, uniq) {
     <td><label class="grp">on <input type="number" min="0" max="127" value="${c.on}" data-ci="${i}" data-cf="on"></label></td>
     <td><label class="grp">dim <input type="number" min="0" max="127" placeholder="mapping" value="${c.dim ?? ""}" data-ci="${i}" data-cf="dim"></label></td>
     <td><button data-cdel="${i}">Remove</button></td></tr>`).join("") || `<tr><td class="muted">No colours for this controller yet.</td></tr>`);
+  renderDeviceKeys(st);
 }
 const colList = () => last ? (last.midi.colors[$("col-dev").value] || []).map(c => ({ ...c })) : [];
 const saveColors = list => post("/api/midi/colors", { device: $("col-dev").value, colors: list });
 const midiVal = v => Math.max(0, Math.min(127, Math.round(+v)));
 $("col-dev").onchange = () => last && render(last);
 $("col-add").onclick = () => saveColors([...colList(), { color: "#ffffff", on: 127 }]);
+// grandMA3 keys of the controller picked for the colour table.
+function renderDeviceKeys(st) {
+  const k = st.midi.keys[$("col-dev").value] || { enabled: true };
+  const on = $("dk-on"), mode = $("dk-mode"), led = $("dk-led");
+  on.disabled = mode.disabled = !$("col-dev").value;
+  if ([on, mode, led].includes(document.activeElement)) return;
+  on.checked = k.enabled !== false;
+  mode.value = k.led == null ? "blink" : "value";
+  led.hidden = k.led == null;
+  if (k.led != null) led.value = k.led;
+}
+const saveDeviceKeys = () => {
+  const blink = $("dk-mode").value === "blink";
+  $("dk-led").hidden = blink;
+  const body = { device: $("col-dev").value, enabled: $("dk-on").checked };
+  if (!blink) body.led = midiVal($("dk-led").value || 127);
+  if (body.led != null) $("dk-led").value = body.led;
+  post("/api/midi/keys", body);
+};
+$("dk-on").onchange = $("dk-mode").onchange = $("dk-led").onchange = saveDeviceKeys;
 $("col-none").onclick = () => saveColors([...colList(), { color: "none", on: 127 }]);
 $("col-page").onclick = () => {
   const list = colList(), have = new Set(list.map(c => c.color.toLowerCase()));
@@ -1199,12 +1225,6 @@ function renderModules(st) {
     : !k.supported ? "Needs plugin 0.6.0 or later: update it in the grandMA3 tab."
     : mo.ma_keys ? "Press Store, Edit, Assign ... in grandMA3: the executor buttons blink, the next button press picks the executor. Esc in grandMA3 cancels."
     : "Off: executor buttons always send their key.";
-  const lm = $("keys-led-mode"), lv = $("keys-led");
-  if (document.activeElement !== lm && document.activeElement !== lv) {
-    lm.value = mo.ma_keys_led == null ? "blink" : "value";
-    lv.hidden = mo.ma_keys_led == null;
-    if (mo.ma_keys_led != null) lv.value = mo.ma_keys_led;
-  }
   const armed = mo.ma_keys && k.keyword;
   $("keys-hint").hidden = !armed;
   if (armed) $("keys-hint").textContent = `${k.text.trim()}: press an executor button on the controller, or Esc in grandMA3 to cancel.`;
@@ -1213,16 +1233,6 @@ const toggle = key => () => last && post("/api/modules", { [key]: !last.modules[
 $("cdj-on").onclick = toggle("cdj");
 $("midi-on").onclick = toggle("midi");
 $("keys-on").onclick = toggle("ma_keys");
-$("keys-led-mode").onchange = e => {
-  const blink = e.target.value === "blink";
-  $("keys-led").hidden = blink;
-  post("/api/modules", { ma_keys_led: blink ? "blink" : String($("keys-led").value || 127) });
-};
-$("keys-led").onchange = e => {
-  const v = Math.max(0, Math.min(127, Math.round(+e.target.value || 0)));
-  e.target.value = v;
-  post("/api/modules", { ma_keys_led: String(v) });
-};
 
 // Health: one entry per connection, shared by the status tab, the tab dots and the live view. -----
 const RANK = { off: 0, ok: 1, warn: 2, bad: 3 };

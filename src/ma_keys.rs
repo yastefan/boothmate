@@ -47,18 +47,6 @@ impl MaKeys {
     }
 }
 
-/// `ma.keys_led`: `"blink"` (none) or a MIDI value 0-127. Err for anything else.
-pub fn parse_led(s: &str) -> Result<Option<u8>, String> {
-    let s = s.trim();
-    if s.is_empty() || s.eq_ignore_ascii_case("blink") {
-        return Ok(None);
-    }
-    match s.parse::<u8>() {
-        Ok(v) if v <= 127 => Ok(Some(v)),
-        _ => Err(format!("\"{s}\" is not \"blink\" or a MIDI value 0-127")),
-    }
-}
-
 /// Whether blinking LEDs are lit at `now_ms`.
 pub fn blink_on(now_ms: u64) -> bool {
     (now_ms / BLINK_MS).is_multiple_of(2)
@@ -118,15 +106,6 @@ mod tests {
         assert!(blink_on(BLINK_MS - 1));
         assert!(!blink_on(BLINK_MS));
         assert!(blink_on(2 * BLINK_MS));
-    }
-
-    #[test]
-    fn led_setting() {
-        assert_eq!(parse_led("blink"), Ok(None));
-        assert_eq!(parse_led(""), Ok(None));
-        assert_eq!(parse_led(" 21 "), Ok(Some(21)));
-        assert_eq!(parse_led("127"), Ok(Some(127)));
-        assert!(parse_led("128").is_err() && parse_led("red").is_err());
     }
 
     #[test]

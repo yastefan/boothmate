@@ -7,6 +7,36 @@ use crate::state::{OscEvent, Playback, State};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// grandMA3 keys (see `ma_keys`) on one controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceKeys {
+    /// Its buttons blink and pick executors while a keyword waits.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// A MIDI value sent to the buttons instead of blinking (on RGB pads: the palette colour).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub led: Option<u16>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for DeviceKeys {
+    fn default() -> Self {
+        DeviceKeys {
+            enabled: true,
+            led: None,
+        }
+    }
+}
+
+impl DeviceKeys {
+    pub fn is_default(&self) -> bool {
+        *self == DeviceKeys::default()
+    }
+}
+
 /// Colour table entry for executors without an appearance colour.
 pub const NO_COLOR: &str = "none";
 
@@ -248,6 +278,9 @@ pub struct MappingFile {
     /// Colour tables per device id (see [`Mapping::color_led`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub colors: BTreeMap<String, Vec<ColorLed>>,
+    /// grandMA3 keys per device id; a device not listed takes part and blinks.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keys: BTreeMap<String, DeviceKeys>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -341,6 +374,8 @@ pub struct MidiState {
     pub mappings: Vec<Mapping>,
     /// Colour tables per device id, saved with the mappings.
     pub colors: BTreeMap<String, Vec<ColorLed>>,
+    /// grandMA3 keys per device id, saved with the mappings.
+    pub keys: BTreeMap<String, DeviceKeys>,
     pub learn: Option<Learn>,
     /// Feedback per device id and control name.
     pub feedback: BTreeMap<String, BTreeMap<String, Fb>>,
@@ -447,7 +482,8 @@ pub fn on_input(
                             return None;
                         }
                     }
-                    if st.ma_keys.armed() && st.modules.ma_keys {
+                    let takes_part = st.midi.keys.get(device).is_none_or(|k| k.enabled);
+                    if st.ma_keys.armed() && st.modules.ma_keys && takes_part {
                         // A grandMA3 keyword is waiting: the press picks the executor.
                         let picks = pressed || m.mode == ButtonMode::Latch;
                         if picks && st.ma_keys.pick.is_none() {
@@ -782,15 +818,16 @@ pub fn device_feedback(
             .find(|m| m.device == device && m.control == name)
     };
     let table = st.midi.colors.get(device).map(Vec::as_slice).unwrap_or(&[]);
-    let waiting = st.ma_keys.armed() && st.modules.ma_keys;
-    let blink = (waiting && st.modules.ma_keys_led.is_none())
+    let keys = st.midi.keys.get(device).copied().unwrap_or_default();
+    let waiting = st.ma_keys.armed() && st.modules.ma_keys && keys.enabled;
+    let blink = (waiting && keys.led.is_none())
         .then(|| crate::ma_keys::blink_on(crate::state::now_ms()));
-    let fixed = st.modules.ma_keys_led.filter(|_| waiting);
+    let fixed = keys.led.filter(|_| waiting);
     let shown = |m: &Mapping| match (blink, fixed) {
         (Some(on), _) if m.kind == Kind::Button => blinking(feedback(st, m), on),
         (_, Some(v)) if m.kind == Kind::Button => Fb {
             level: Level::On,
-            led: Some(v.into()),
+            led: Some(v),
             ..feedback(st, m)
         },
         _ => feedback(st, m),
@@ -1611,12 +1648,21 @@ mod tests {
         assert_eq!(level("F1"), Level::Dim);
 
         // A fixed LED value instead of blinking.
-        st.modules.ma_keys_led = Some(21);
+        let keys = |enabled, led| DeviceKeys { enabled, led };
+        st.midi.keys.insert("Some Pad".into(), keys(true, Some(21)));
         let fb = device_feedback(&st, "Some Pad", None);
         let led = |name: &str| fb.iter().find(|(c, _)| c.name == name).unwrap().1.led;
         assert_eq!(led(&m.control), Some(21));
         assert_eq!(led("F1"), None);
-        st.modules.ma_keys_led = None;
+        // A controller that does not take part: normal feedback, normal keys.
+        st.midi.keys.insert("Some Pad".into(), keys(false, None));
+        let fb = device_feedback(&st, "Some Pad", None);
+        let level = |name: &str| fb.iter().find(|(c, _)| c.name == name).unwrap().1.level;
+        assert_eq!(level(&m.control), Level::Dim);
+        assert_eq!(press(&mut st, &m, 127).len(), 1);
+        assert_eq!(press(&mut st, &m, 0).len(), 1);
+        assert_eq!(st.ma_keys.pick, None);
+        st.midi.keys.clear();
 
         // The press picks the executor instead of pressing its key; the release is dropped.
         assert!(press(&mut st, &m, 127).is_empty());
