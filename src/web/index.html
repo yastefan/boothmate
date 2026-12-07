@@ -356,8 +356,8 @@
           <h3>Controllers</h3>
           <div id="ports" class="ctls"></div>
           <h3 style="margin-top: 14px;">LED colours</h3>
-          <p class="muted small-l" style="margin-left: 0;">MIDI values that show a colour on the controller, for buttons set to "by colour" in the mapping list. The entry nearest to the executor colour is used; an empty dim keeps the mapping's dim value.</p>
-          <div class="prow"><label class="grp">Controller <select id="col-dev"></select></label><button id="col-add">Add colour</button><button id="col-page" title="Adds every executor colour of the current page that is not in the table yet">Add colours from this page</button></div>
+          <p class="muted small-l" style="margin-left: 0;">MIDI values that show a colour on the controller, for buttons set to "by colour" in the mapping list. The entry nearest to the executor colour is used; an empty dim keeps the mapping's dim value. "No appearance" is used for executors whose object has no appearance colour.</p>
+          <div class="prow"><label class="grp">Controller <select id="col-dev"></select></label><button id="col-add">Add colour</button><button id="col-none" title="LED values for executors whose object has no appearance colour">Add "no appearance"</button><button id="col-page" title="Adds every executor colour of the current page that is not in the table yet">Add colours from this page</button></div>
           <table class="coltab"><tbody id="col-table"></tbody></table>
         </div>
         <div class="setcol">
@@ -963,7 +963,8 @@ function renderColors(st, uniq) {
   setHtml(dev, uniq.map(([id, name]) => opt(id, cur, name)).join("") || `<option value="">No controller</option>`);
   const list = st.midi.colors[dev.value] || [];
   $("col-add").disabled = $("col-page").disabled = !uniq.length;
-  setHtml($("col-table"), list.map((c, i) => `<tr><td><input type="color" value="${esc(c.color)}" data-ci="${i}" data-cf="color"></td>
+  $("col-none").disabled = !uniq.length || list.some(c => c.color === "none");
+  setHtml($("col-table"), list.map((c, i) => `<tr><td>${c.color === "none" ? `<span title="Executors whose object has no appearance colour">No appearance</span>` : `<input type="color" value="${esc(c.color)}" data-ci="${i}" data-cf="color">`}</td>
     <td><label class="grp">on <input type="number" min="0" max="127" value="${c.on}" data-ci="${i}" data-cf="on"></label></td>
     <td><label class="grp">dim <input type="number" min="0" max="127" placeholder="mapping" value="${c.dim ?? ""}" data-ci="${i}" data-cf="dim"></label></td>
     <td><button data-cdel="${i}">Remove</button></td></tr>`).join("") || `<tr><td class="muted">No colours for this controller yet.</td></tr>`);
@@ -973,6 +974,7 @@ const saveColors = list => post("/api/midi/colors", { device: $("col-dev").value
 const midiVal = v => Math.max(0, Math.min(127, Math.round(+v)));
 $("col-dev").onchange = () => last && render(last);
 $("col-add").onclick = () => saveColors([...colList(), { color: "#ffffff", on: 127 }]);
+$("col-none").onclick = () => saveColors([...colList(), { color: "none", on: 127 }]);
 $("col-page").onclick = () => {
   const list = colList(), have = new Set(list.map(c => c.color.toLowerCase()));
   for (const e of last.executors) if (e.color && !have.has(e.color.toLowerCase())) { have.add(e.color.toLowerCase()); list.push({ color: e.color.toLowerCase(), on: 127 }); }

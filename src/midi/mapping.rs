@@ -7,6 +7,9 @@ use crate::state::{OscEvent, Playback, State};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Colour table entry for executors without an appearance colour.
+pub const NO_COLOR: &str = "none";
+
 /// One control mapped to one executor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Mapping {
@@ -110,7 +113,7 @@ impl FeedbackAddr {
 /// One entry of a controller's colour table: the MIDI values that show this colour.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ColorLed {
-    /// `#rrggbb`.
+    /// `#rrggbb`, or [`NO_COLOR`] for executors without an appearance colour.
     pub color: String,
     pub on: u16,
     /// Value while the executor is not running; unset = the mapping's dim value.
@@ -124,13 +127,17 @@ pub fn apply_color_led(table: &[ColorLed], fb: &Fb, c: &mut Control) {
     if c.addr.is_none() || c.kind != Kind::Button {
         return;
     }
-    let Some(rgb) = fb.color.as_deref().and_then(super::device::parse_color) else {
-        return;
+    let entry = match fb.color.as_deref().and_then(super::device::parse_color) {
+        Some(rgb) => {
+            let entries = table
+                .iter()
+                .filter_map(|e| super::device::parse_color(&e.color).map(|c| (e, c)));
+            super::device::nearest_color(entries, |(_, c)| *c, rgb).map(|(e, _)| e)
+        }
+        // No appearance colour (or none grandMA3 could tell): the table's default, if any.
+        None => table.iter().find(|e| e.color == NO_COLOR),
     };
-    let entries = table
-        .iter()
-        .filter_map(|e| super::device::parse_color(&e.color).map(|c| (e, c)));
-    let Some((e, _)) = super::device::nearest_color(entries, |(_, c)| *c, rgb) else {
+    let Some(e) = entry else {
         return;
     };
     let (dim, off) = match c.feedback {
@@ -1187,6 +1194,15 @@ mod tests {
         assert_eq!(msgs(&st), vec![vec![0x90, 8, 10]]);
         st.executors[1].color = Some("#0061ff".into());
         assert_eq!(msgs(&st), vec![vec![0x90, 8, 9]]);
+        // No appearance: the mapping's own values, or the table's "none" entry.
+        st.executors[1].color = None;
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 1]]);
+        st.midi
+            .colors
+            .get_mut("Some Pad")
+            .unwrap()
+            .push(e(NO_COLOR, 30, Some(31)));
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 31]]);
     }
 
     #[test]

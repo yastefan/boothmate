@@ -175,9 +175,9 @@ async fn set_colors(Ax(app): Ax<Arc<App>>, Json(r): Json<ColorsReq>) -> impl Int
     }
     if r.colors
         .iter()
-        .any(|c| crate::midi::device::parse_color(&c.color).is_none())
+        .any(|c| c.color != mapping::NO_COLOR && crate::midi::device::parse_color(&c.color).is_none())
     {
-        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb");
+        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb or \"none\"");
     }
     app.update(|st| {
         if r.colors.is_empty() {
