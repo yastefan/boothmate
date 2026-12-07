@@ -125,6 +125,8 @@ pub struct Modules {
     pub virtual_controller: bool,
     /// grandMA3 keys (Store, Edit, ...) on controller executors.
     pub ma_keys: bool,
+    /// What buttons show while a keyword waits: none = blink, else this MIDI value.
+    pub ma_keys_led: Option<u8>,
 }
 
 impl Modules {
@@ -134,6 +136,7 @@ impl Modules {
             cdj: c.cdj.enabled,
             virtual_controller: c.midi.virtual_controller,
             ma_keys: c.ma.keys,
+            ma_keys_led: crate::ma_keys::parse_led(&c.ma.keys_led).unwrap_or(None),
         }
     }
 }

@@ -265,6 +265,9 @@ pub struct Fb {
     pub value: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// A MIDI value that replaces the LED's on/dim/off value (grandMA3 keys, see `ma_keys`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub led: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -743,6 +746,7 @@ pub fn feedback(st: &State, m: &Mapping) -> Fb {
         color: e.color.clone(),
         value,
         text: Some(name),
+        led: None,
     }
 }
 
@@ -771,10 +775,17 @@ pub fn device_feedback(
             .find(|m| m.device == device && m.control == name)
     };
     let table = st.midi.colors.get(device).map(Vec::as_slice).unwrap_or(&[]);
-    let blink = (st.ma_keys.armed() && st.modules.ma_keys)
+    let waiting = st.ma_keys.armed() && st.modules.ma_keys;
+    let blink = (waiting && st.modules.ma_keys_led.is_none())
         .then(|| crate::ma_keys::blink_on(crate::state::now_ms()));
-    let shown = |m: &Mapping| match blink {
-        Some(on) if m.kind == Kind::Button => blinking(feedback(st, m), on),
+    let fixed = st.modules.ma_keys_led.filter(|_| waiting);
+    let shown = |m: &Mapping| match (blink, fixed) {
+        (Some(on), _) if m.kind == Kind::Button => blinking(feedback(st, m), on),
+        (_, Some(v)) if m.kind == Kind::Button => Fb {
+            level: Level::On,
+            led: Some(v.into()),
+            ..feedback(st, m)
+        },
         _ => feedback(st, m),
     };
     let mut out = Vec::new();
@@ -817,6 +828,13 @@ pub fn encode(profile: Option<&DeviceProfile>, c: &Control, fb: &Fb) -> Vec<Vec<
         let v = (v.clamp(0.0, 100.0) / 100.0) * (max - min) as f32;
         min + v.round() as u16
     };
+    if let (Some(v), Some(a)) = (fb.led, c.out_addr()) {
+        match c.feedback {
+            Feedback::Led { .. } => return vec![a.encode(v)],
+            Feedback::Rgb { bright, .. } => return vec![a.encode_on_channel(bright, v)],
+            _ => {}
+        }
+    }
     match (&c.feedback, c.out_addr()) {
         (Feedback::Led { on, dim, off }, Some(a)) => {
             let v = match fb.level {
@@ -1448,7 +1466,14 @@ mod tests {
             color: Some(color.into()),
             value,
             text: Some("Wash".into()),
+            led: None,
         };
+        // grandMA3 keys with a fixed LED value: that palette colour, at full brightness.
+        let fixed = Fb {
+            led: Some(9),
+            ..fb(Level::On, "#ff0000", None)
+        };
+        assert_eq!(encode(Some(apc), pad, &fixed), vec![vec![0x96, 0, 9]]);
         assert_eq!(
             encode(Some(apc), pad, &fb(Level::On, "#ff0000", None)),
             vec![vec![0x96, 0, 5]]
@@ -1568,6 +1593,14 @@ mod tests {
         assert_eq!(blinking(feedback(&st, &m), false).level, Level::Off);
         assert_eq!(blinking(feedback(&st, &m), true).level, Level::On);
         assert_eq!(level("F1"), Level::Dim);
+
+        // A fixed LED value instead of blinking.
+        st.modules.ma_keys_led = Some(21);
+        let fb = device_feedback(&st, "Some Pad", None);
+        let led = |name: &str| fb.iter().find(|(c, _)| c.name == name).unwrap().1.led;
+        assert_eq!(led(&m.control), Some(21));
+        assert_eq!(led("F1"), None);
+        st.modules.ma_keys_led = None;
 
         // The press picks the executor instead of pressing its key; the release is dropped.
         assert!(press(&mut st, &m, 127).is_empty());

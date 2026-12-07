@@ -492,12 +492,22 @@ struct ModulesReq {
     cdj: Option<bool>,
     virtual_controller: Option<bool>,
     ma_keys: Option<bool>,
+    /// `"blink"` or a MIDI value 0-127.
+    ma_keys_led: Option<String>,
 }
 
 /// Switches MIDI, DJ Link, the virtual controller or grandMA3 keys on or off and saves it to boothmate.toml.
 async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl IntoResponse {
+    let led = match r.ma_keys_led.as_deref().map(crate::ma_keys::parse_led) {
+        Some(Err(e)) => return (StatusCode::BAD_REQUEST, e),
+        Some(Ok(v)) => Some(v),
+        None => None,
+    };
     let mut saves = vec![];
     app.modules.send_modify(|m| {
+        if let Some(v) = led {
+            m.ma_keys_led = v;
+        }
         if let Some(v) = r.midi {
             m.midi = v;
             saves.push(("midi", "enabled", v));
@@ -525,6 +535,20 @@ async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl I
     });
     if r.ma_keys.is_some() {
         crate::ma_keys::send_setting(&app);
+    }
+    if let Some(v) = led {
+        let text = match v {
+            Some(v) => v.to_string(),
+            None => "blink".to_string(),
+        };
+        let saved = crate::config::save_value(&app.dir, "ma", "keys_led", &format!("\"{text}\""));
+        if let Err(e) = saved {
+            crate::log::warn(&format!("settings: {e}"));
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Switched, but not saved: {e}"),
+            );
+        }
     }
     for (section, key, v) in saves {
         if let Err(e) =

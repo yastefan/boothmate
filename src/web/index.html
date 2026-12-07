@@ -263,6 +263,13 @@
   .checks div { display: flex; gap: 10px; align-items: baseline; }
   .checks b { font-weight: 600; min-width: 290px; }
   .lv-empty { color: var(--muted); font-size: 18px; padding: 40px 0; text-align: center; }
+  /* In-page dialogs: the Boothmate window (WKWebView via wry) shows no alert, confirm or prompt. */
+  .askbg { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .askbg[hidden] { display: none; }
+  .askbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; max-width: 460px; width: calc(100% - 40px); }
+  .askbox p { margin: 0 0 12px; white-space: pre-wrap; }
+  .askbox input { width: 100%; box-sizing: border-box; margin-bottom: 12px; }
+  .askbox .prow { justify-content: flex-end; }
 </style>
 </head>
 <body>
@@ -361,6 +368,8 @@
           <label class="opt"><input type="checkbox" id="empty-rows" checked> Show empty rows</label>
           <h3>grandMA3 keys</h3>
           <button id="keys-on" class="switch" title="Press Store, Edit, Assign, Delete, Label, Update, Off, Goto or Select in grandMA3: the executor buttons blink, and the next button press picks that executor.">grandMA3 keys</button>
+          <label class="opt">While waiting <select id="keys-led-mode"><option value="blink">blink</option><option value="value">LED value</option></select>
+            <input type="number" min="0" max="127" id="keys-led" style="width: 4em;" title="MIDI value sent to every mapped button while a keyword waits (on RGB pads: the palette colour)" hidden></label>
           <p class="muted small-l" id="keys-note"></p>
           <h3>Presets</h3>
           <div class="presets">
@@ -456,6 +465,10 @@
     </div>
   </section>
 </main>
+<div id="ask" class="askbg" hidden><div class="askbox" role="dialog" aria-modal="true">
+  <p id="ask-msg"></p><input id="ask-input" hidden>
+  <div class="prow"><button id="ask-cancel">Cancel</button><button id="ask-ok">OK</button></div>
+</div></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -696,9 +709,37 @@ $("tempo-box").onclick = e => {
   saveTempo(rules);
 };
 
+// Dialogs ---------------------------------------------------------------------------------------
+// alert/confirm/prompt do nothing in the Boothmate window (wry's WKWebView has no handler for
+// them: confirm() is always false), so ask in the page. Resolves to true (OK), false (Cancel)
+// or, with an input, its text or null.
+let askDone = null;
+function ask(msg, { input = null, ok = "OK", cancel = true } = {}) {
+  if (askDone) askDone(input == null ? false : null);
+  $("ask-msg").textContent = msg;
+  $("ask-ok").textContent = ok;
+  $("ask-cancel").hidden = !cancel;
+  const inp = $("ask-input");
+  inp.hidden = input == null;
+  inp.value = input == null ? "" : String(input);
+  $("ask").hidden = false;
+  (input == null ? $("ask-ok") : inp).focus();
+  return new Promise(res => {
+    askDone = v => { askDone = null; $("ask").hidden = true; res(v); };
+  });
+}
+$("ask-ok").onclick = () => askDone && askDone($("ask-input").hidden ? true : $("ask-input").value);
+$("ask-cancel").onclick = () => askDone && askDone($("ask-input").hidden ? false : null);
+$("ask").onclick = e => { if (e.target.id === "ask") $("ask-cancel").onclick(); };
+document.addEventListener("keydown", e => {
+  if (!askDone) return;
+  if (e.key === "Escape") $("ask-cancel").onclick();
+  else if (e.key === "Enter") $("ask-ok").onclick();
+});
+
 // MIDI ------------------------------------------------------------------------------------------
 const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-  .then(async r => { if (!r.ok) alert(await r.text()); });
+  .then(async r => { if (!r.ok) ask(await r.text(), { cancel: false }); });
 const picking = () => last && last.midi.learn && last.midi.learn.control;
 const kinds = ["button", "fader", "encoder"];
 const rels = ["signed-bit", "twos-complement", "offset-64"];
@@ -820,11 +861,11 @@ function renderBulk(st) {
   $("bulk-led").disabled = $("bulk-led-reset").disabled = $("bulk-col-on").disabled = $("bulk-col-off").disabled = !buttons;
 }
 const bulk = body => post("/api/midi/mapping", { indices: selIndices(), ...body });
-$("bulk-page").onchange = e => {
+$("bulk-page").onchange = async e => {
   const v = e.target.value;
   e.target.value = "";
   if (v === "follow") bulk({ follow: true });
-  else if (v === "other") { const p = parseInt(prompt("Fixed page for the selected mappings:", last && last.page || 1), 10); if (p > 0) bulk({ page: p }); }
+  else if (v === "other") { const p = parseInt(await ask("Fixed page for the selected mappings:", { input: last && last.page || 1 }), 10); if (p > 0) bulk({ page: p }); }
   else if (v) bulk({ page: +v });
 };
 // Pick-up and LED values only make sense for faders or buttons: send only those mappings.
@@ -843,9 +884,9 @@ $("bulk-led-reset").onclick = () => bulkKind("button", { led: {} });
 $("bulk-col-on").onclick = () => bulkKind("button", { color_led: true });
 $("bulk-col-off").onclick = () => bulkKind("button", { color_led: false });
 $("bulk-kind").onchange = e => { const v = e.target.value; e.target.value = ""; if (v) bulk({ kind: v }); };
-$("bulk-del").onclick = () => {
+$("bulk-del").onclick = async () => {
   const n = selIndices().length;
-  if (n && confirm(`Delete ${n} mapping${n === 1 ? "" : "s"}?`)) { bulk({ delete: true }); selected.clear(); }
+  if (n && await ask(`Delete ${n} mapping${n === 1 ? "" : "s"}?`, { ok: "Delete" })) { bulk({ delete: true }); selected.clear(); }
 };
 $("bulk-none").onclick = () => { selected.clear(); if (last) render(last); };
 $("sel-all").onchange = e => {
@@ -960,9 +1001,9 @@ $("pre-save").onclick = async () => {
   if (!name) { preMsg("Give the preset a name."); return; }
   if (await preReq("/api/midi/preset/save", { name, device: $("pre-dev").value })) { preMsg(`Saved as presets/${$("pre-msg").textContent}`); $("pre-name").value = ""; }
 };
-$("pre-load").onclick = () => {
+$("pre-load").onclick = async () => {
   const replace = $("pre-replace").checked;
-  if (replace && !confirm("Replace all mappings of this controller with the preset?")) return;
+  if (replace && !await ask("Replace all mappings of this controller with the preset?", { ok: "Replace" })) return;
   preReq("/api/midi/preset/load", { file: $("pre-file").value, device: $("pre-dev").value, replace });
 };
 $("pre-file").onchange = () => last && renderPresets(last);
@@ -974,9 +1015,9 @@ $("pre-import-file").onchange = async e => {
   if (!f) return;
   if (await preReq("/api/midi/preset/import", { name: f.name, text: await f.text() })) preMsg(`Imported as presets/${$("pre-msg").textContent}`);
 };
-$("pre-del").onclick = () => {
+$("pre-del").onclick = async () => {
   const f = $("pre-file").value;
-  if (f && confirm(`Delete preset ${f}?`)) preReq("/api/midi/preset/delete", { file: f });
+  if (f && await ask(`Delete preset ${f}?`, { ok: "Delete" })) preReq("/api/midi/preset/delete", { file: f });
 };
 
 function deviceName(st, id) {
@@ -1156,6 +1197,12 @@ function renderModules(st) {
     : !k.supported ? "Needs plugin 0.6.0 or later: update it in the grandMA3 tab."
     : mo.ma_keys ? "Press Store, Edit, Assign ... in grandMA3: the executor buttons blink, the next button press picks the executor. Esc in grandMA3 cancels."
     : "Off: executor buttons always send their key.";
+  const lm = $("keys-led-mode"), lv = $("keys-led");
+  if (document.activeElement !== lm && document.activeElement !== lv) {
+    lm.value = mo.ma_keys_led == null ? "blink" : "value";
+    lv.hidden = mo.ma_keys_led == null;
+    if (mo.ma_keys_led != null) lv.value = mo.ma_keys_led;
+  }
   const armed = mo.ma_keys && k.keyword;
   $("keys-hint").hidden = !armed;
   if (armed) $("keys-hint").textContent = `${k.text.trim()}: press an executor button on the controller, or Esc in grandMA3 to cancel.`;
@@ -1164,6 +1211,16 @@ const toggle = key => () => last && post("/api/modules", { [key]: !last.modules[
 $("cdj-on").onclick = toggle("cdj");
 $("midi-on").onclick = toggle("midi");
 $("keys-on").onclick = toggle("ma_keys");
+$("keys-led-mode").onchange = e => {
+  const blink = e.target.value === "blink";
+  $("keys-led").hidden = blink;
+  post("/api/modules", { ma_keys_led: blink ? "blink" : String($("keys-led").value || 127) });
+};
+$("keys-led").onchange = e => {
+  const v = Math.max(0, Math.min(127, Math.round(+e.target.value || 0)));
+  e.target.value = v;
+  post("/api/modules", { ma_keys_led: String(v) });
+};
 
 // Health: one entry per connection, shared by the status tab, the tab dots and the live view. -----
 const RANK = { off: 0, ok: 1, warn: 2, bad: 3 };
@@ -1572,7 +1629,7 @@ function renderPlugin(st) {
 }
 let pluginDoneSeen = null;
 $("plugin-update").onclick = async () => {
-  if (!confirm("Update the Boothmate plugin in grandMA3?\n\ngrandMA3 runs ReloadAllPlugins, which reloads every plugin, and restarts Boothmate's plugin. Do it between songs, not during a cue. Save the show afterwards to keep the new plugin.")) return;
+  if (!await ask("Update the Boothmate plugin in grandMA3?\n\ngrandMA3 runs ReloadAllPlugins, which reloads every plugin, and restarts Boothmate's plugin. Do it between songs, not during a cue. Save the show afterwards to keep the new plugin.", { ok: "Update" })) return;
   const r = await fetch("/api/plugin/update", { method: "POST" });
   if (!r.ok) { $("plugin-update-msg").hidden = false; $("plugin-update-msg").textContent = `Failed: ${await r.text()}`; }
 };
