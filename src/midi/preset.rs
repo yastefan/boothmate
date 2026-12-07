@@ -256,6 +256,8 @@ mod tests {
             },
             pickup: false,
             color_led: false,
+            mode: Default::default(),
+            feedback: Default::default(),
         }
     }
 

@@ -168,6 +168,9 @@
   .leds input[type=number] { width: 3.6em; padding: 2px 4px; }
   .leds .opt { gap: 4px; margin-left: 6px; white-space: nowrap; color: var(--muted); }
   .leds input::placeholder { color: #5b6470; }
+  .fbaddr { display: flex; gap: 4px; align-items: center; }
+  .fbaddr input[type=number] { width: 3.8em; padding: 2px 4px; }
+  .fbaddr input::placeholder { color: #5b6470; }
   .ctls { display: flex; flex-direction: column; gap: 6px; }
   .ctl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
   .ctl.off { background: transparent; border-style: dashed; }
@@ -392,7 +395,7 @@
         <span class="grp" title="Buttons only: LED values from the controller's colour table">By colour <button id="bulk-col-on">On</button><button id="bulk-col-off">Off</button></span>
         <span class="right"><button id="bulk-del">Delete</button> <button id="bulk-none">Clear selection</button></span>
       </div>
-      <table class="sortable"><thead id="maps-head"><tr><th class="selcol"><input type="checkbox" id="sel-all" title="Select all"></th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th title="Faders: no jump. The fader takes over once it reaches the value grandMA3 has.">Pick up</th><th title="MIDI values (0-127) for the button LED: on = running, dim = assigned but off, off = empty executor. Empty = the controller's default.">LED on / dim / off</th><th></th></tr></thead><tbody id="maps"></tbody></table>
+      <table class="sortable"><thead id="maps-head"><tr><th class="selcol"><input type="checkbox" id="sel-all" title="Select all"></th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th title="Faders: no jump. The fader takes over once it reaches the value grandMA3 has.">Pick up</th><th title="MIDI values (0-127) for the button LED: on = running, dim = assigned but off, off = empty executor. Empty = the controller's default.">LED on / dim / off</th><th title="Where LED, motor fader or LED ring feedback goes, for controllers that expect it on another channel or note. Empty = same as the input.">Feedback to</th><th></th></tr></thead><tbody id="maps"></tbody></table>
     </div>
   </section>
 
@@ -732,14 +735,14 @@ function renderMidi(st) {
     const hot = list.find(([x]) => isHot(x));
     const nsel = list.filter(([x]) => selected.has(mapKey(x))).length;
     const head = `<tr class="ghead${closed ? " closed" : ""}"><td class="selcol"><input type="checkbox" data-gsel="${esc(dev)}"${nsel && nsel === list.length ? " checked" : ""}${nsel && nsel < list.length ? " data-ind=\"1\"" : ""} title="Select all of this controller"></td>
-      <td colspan="7"><span class="gname" data-fold="${esc(dev)}"><span class="tw">\u25BE</span><b>${esc(deviceName(st, dev))}</b></span><span class="chips">${chips}</span>${closed && hot ? `<span class="ghot">${esc(hot[0].control)} = ${li0.value}</span>` : ""}</td></tr>`;
+      <td colspan="8"><span class="gname" data-fold="${esc(dev)}"><span class="tw">\u25BE</span><b>${esc(deviceName(st, dev))}</b></span><span class="chips">${chips}</span>${closed && hot ? `<span class="ghot">${esc(hot[0].control)} = ${li0.value}</span>` : ""}</td></tr>`;
     if (closed) return head;
     // Within a controller: buttons, then faders, then encoders, each in the chosen sort order.
     const byKind = [...list].sort((a, b) => (KIND_RANK[a[0].kind] ?? 9) - (KIND_RANK[b[0].kind] ?? 9));
     let prevKind = null;
     return head + byKind.map(([x, i]) => {
       shownOrder.push(mapKey(x));
-      const sub = x.kind !== prevKind ? `<tr class="ksub"><td></td><td colspan="7">${KIND_TITLE[x.kind] || x.kind}</td></tr>` : "";
+      const sub = x.kind !== prevKind ? `<tr class="ksub"><td></td><td colspan="8">${KIND_TITLE[x.kind] || x.kind}</td></tr>` : "";
       prevKind = x.kind;
       const on = selected.has(mapKey(x));
       const cls = [isHot(x) && "hot", on && "sel"].filter(Boolean).join(" ");
@@ -748,15 +751,17 @@ function renderMidi(st) {
     <td class="selcol"><input type="checkbox" data-sel="${esc(mapKey(x))}"${on ? " checked" : ""}></td>
     <td>${esc(x.control)}${isHot(x) ? `<span class="hotval" title="Last MIDI value (0-127)">${li0.value}</span>` : ""}</td>
     <td><select data-i="${i}" data-f="kind">${kinds.map(k => `<option${k === x.kind ? " selected" : ""}>${k}</option>`).join("")}</select>
+      ${x.kind === "button" ? `<select data-i="${i}" data-f="mode" title="${MODE_TITLE}">${MODES.map(k => `<option${k === (x.mode || "momentary") ? " selected" : ""}>${k}</option>`).join("")}</select>` : ""}
       ${x.kind === "encoder" ? `<select data-i="${i}" data-f="relative">${rels.map(k => `<option${k === (x.relative || "signed-bit") ? " selected" : ""}>${k}</option>`).join("")}</select>` : ""}</td>
     <td>${x.exec}${en ? `<span class="ename">${esc(en)}</span>` : ""}</td>
     <td><select data-i="${i}" data-f="page"><option value="follow"${x.page == null ? " selected" : ""}>follow</option>${x.page != null ? `<option selected>${x.page}</option>` : ""}${st.page != null && st.page !== x.page ? `<option>${st.page}</option>` : ""}</select></td>
     <td>${x.kind === "fader" ? `<label class="opt"><input type="checkbox" data-i="${i}" data-f="pickup"${x.pickup ? " checked" : ""}></label>${pickWait(st, x)}` : ""}</td>
     <td>${x.kind === "button" ? `<div class="leds">${["on", "dim", "off"].map(k => `<input type="number" min="0" max="127" placeholder="${k}" title="LED ${k}" data-i="${i}" data-f="led" data-k="${k}" value="${x.led && x.led[k] != null ? x.led[k] : ""}">`).join("")}<label class="opt" title="On and dim from the controller's colour table (MIDI settings, LED colours), by executor colour"><input type="checkbox" data-i="${i}" data-f="color_led"${x.color_led ? " checked" : ""}> by colour</label></div>` : ""}</td>
+    <td>${x.kind !== "display" ? fbAddr(x, i) : ""}</td>
     <td><button data-del="${i}">Delete</button></td></tr>`;
     }).join("");
   }).join("");
-  setHtml($("maps"), html || `<tr><td colspan="8" class="muted">No mappings yet. Press Learn.</td></tr>`);
+  setHtml($("maps"), html || `<tr><td colspan="9" class="muted">No mappings yet. Press Learn.</td></tr>`);
   $("maps").querySelectorAll("[data-ind]").forEach(b => { b.indeterminate = true; });
   $("maps-title").textContent = `Mappings (${m.mappings.length})`;
   renderBulk(st);
@@ -1051,6 +1056,19 @@ document.addEventListener("click", e => {
   const t = e.target.closest(".exec-bar [data-exec]");
   if (t && picking()) post("/api/midi/assign", { exec: +t.dataset.exec });
 });
+const MODES = ["momentary", "latch", "trigger"];
+const MODE_TITLE = "momentary: press and release as the button sends them. latch: hardware toggle button, every message (on or off) is one key press. trigger: only 'on' counts, as one key press.";
+// Feedback address inputs: type, channel, number; empty = same as the input.
+function fbAddr(x, i) {
+  const f = x.feedback || {}, m = x.midi || {};
+  const types = [["", "same"], ["note", "note"], ["cc", "cc"]];
+  return `<div class="fbaddr">
+    <select data-i="${i}" data-f="fb" data-k="type" title="Message type">${types.map(([v, t]) => `<option value="${v}"${(f.type || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select>
+    <input type="number" min="1" max="16" placeholder="ch ${m.channel ?? ""}" title="MIDI channel (1-16)" data-i="${i}" data-f="fb" data-k="channel" value="${f.channel ?? ""}">
+    <input type="number" min="0" max="127" placeholder="# ${m.number ?? ""}" title="Note or CC number (0-127)" data-i="${i}" data-f="fb" data-k="number" value="${f.number ?? ""}">
+  </div>`;
+}
+
 $("maps").onchange = e => {
   const s = e.target, i = +s.dataset.i, f = s.dataset.f;
   if (s.dataset.sel != null) return; // see onclick
@@ -1059,6 +1077,16 @@ $("maps").onchange = e => {
     const led = {};
     s.closest(".leds").querySelectorAll("input").forEach(x => { if (x.value !== "") led[x.dataset.k] = Math.max(0, Math.min(127, Math.round(+x.value))); });
     post("/api/midi/mapping", { index: i, led });
+  } else if (f === "fb") {
+    const feedback = {};
+    s.closest(".fbaddr").querySelectorAll("[data-k]").forEach(x => {
+      if (x.value === "") return;
+      if (x.dataset.k === "type") feedback.type = x.value;
+      else feedback[x.dataset.k] = Math.round(+x.value);
+    });
+    if (feedback.channel != null) feedback.channel = Math.max(1, Math.min(16, feedback.channel));
+    if (feedback.number != null) feedback.number = Math.max(0, Math.min(127, feedback.number));
+    post("/api/midi/mapping", { index: i, feedback });
   } else if (f === "page") post("/api/midi/mapping", s.value === "follow" ? { index: i, follow: true } : { index: i, page: +s.value });
   else post("/api/midi/mapping", { index: i, [f]: s.value });
 };

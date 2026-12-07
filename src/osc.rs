@@ -116,8 +116,34 @@ fn bind(listen: &str) -> std::io::Result<UdpSocket> {
     UdpSocket::from_std(socket.into())
 }
 
-/// Sends a MIDI action to grandMA3 as OSC input.
-pub fn send_action(app: &App, action: &Action) {
+/// How long a [`Action::Tap`] holds the key down.
+pub const TAP_MS: u64 = 60;
+
+/// Sends a MIDI action to grandMA3 as OSC input. A tap sends the release [`TAP_MS`] later.
+pub fn send_action(app: &Arc<App>, action: &Action) {
+    if let Action::Tap { page, exec } = *action {
+        send_action(
+            app,
+            &Action::Key {
+                page,
+                exec,
+                pressed: true,
+            },
+        );
+        let app = app.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(TAP_MS)).await;
+            send_action(
+                &app,
+                &Action::Key {
+                    page,
+                    exec,
+                    pressed: false,
+                },
+            );
+        });
+        return;
+    }
     let msg = {
         let profile = app.profile.read().unwrap();
         build(&profile.osc.input, &app.config.osc.prefix, action)
@@ -144,6 +170,11 @@ pub fn build(input: &InputAddresses, prefix: &str, action: &Action) -> OscMessag
         } => OscMessage {
             addr: addr(&input.key, page, exec),
             args: vec![OscType::Int(pressed as i32)],
+        },
+        // A tap starts with the press; `send_action` sends the release.
+        Action::Tap { page, exec } => OscMessage {
+            addr: addr(&input.key, page, exec),
+            args: vec![OscType::Int(1)],
         },
         Action::Fader { page, exec, value } => OscMessage {
             addr: addr(&input.fader, page, exec),
@@ -359,6 +390,11 @@ mod tests {
         assert_eq!(
             (m.addr.as_str(), m.args),
             ("/Page1/Encoder203", vec![OscType::Float(-2.0)])
+        );
+        let m = build(&i, "", &Action::Tap { page: 1, exec: 204 });
+        assert_eq!(
+            (m.addr.as_str(), m.args),
+            ("/Page1/Key204", vec![OscType::Int(1)])
         );
     }
 
