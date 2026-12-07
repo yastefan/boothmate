@@ -24,6 +24,13 @@ token = ""
 [ma]
 # grandMA3 profile from ma-profiles/. "auto" picks it from the version the plugin reports.
 profile = "auto"
+# grandMA3 keys on controller executors: press Store (Edit, ...) in grandMA3, the mapped executor
+# buttons blink, and the next button press picks that executor. Needs plugin 0.6.0. Also
+# switchable in the web UI.
+keys = false
+# The grandMA3 keywords that make the buttons blink (empty = Store, Edit, Assign, Delete, Label,
+# Update, Off, Goto, Select).
+keywords = []
 
 [midi]
 # MIDI controllers. Off = no MIDI thread and no port scanning. Also switchable in the web UI.
@@ -161,6 +168,9 @@ pub struct Plugin {
 #[serde(default)]
 pub struct Ma {
     pub profile: String,
+    /// grandMA3 keys on controller executors (see `ma_keys`).
+    pub keys: bool,
+    pub keywords: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -196,6 +206,8 @@ impl Default for Ma {
     fn default() -> Self {
         Self {
             profile: "auto".into(),
+            keys: false,
+            keywords: vec![],
         }
     }
 }

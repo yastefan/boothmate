@@ -6,6 +6,7 @@ mod bundle;
 mod cdj;
 mod config;
 mod log;
+mod ma_keys;
 mod midi;
 mod osc;
 mod plugin;

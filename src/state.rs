@@ -113,6 +113,7 @@ pub struct State {
     pub modules: Modules,
     pub ma3_setup: crate::setup::Ma3Setup,
     pub plugin_update: crate::plugin_update::PluginUpdate,
+    pub ma_keys: crate::ma_keys::MaKeys,
 }
 
 /// Parts of Boothmate that can be switched off. Off means no threads, sockets or timers.
@@ -122,6 +123,8 @@ pub struct Modules {
     pub cdj: bool,
     /// The virtual controller in the web UI (part of MIDI).
     pub virtual_controller: bool,
+    /// grandMA3 keys (Store, Edit, ...) on controller executors.
+    pub ma_keys: bool,
 }
 
 impl Modules {
@@ -130,6 +133,7 @@ impl Modules {
             midi: c.midi.enabled,
             cdj: c.cdj.enabled,
             virtual_controller: c.midi.virtual_controller,
+            ma_keys: c.ma.keys,
         }
     }
 }

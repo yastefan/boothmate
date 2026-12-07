@@ -429,6 +429,25 @@ pub fn on_input(
                         MsgType::Note => input.value > 0,
                         _ => input.value * 2 > max,
                     };
+                    let key = (device.to_string(), control.name.clone());
+                    if !pressed && m.mode == ButtonMode::Momentary {
+                        if let Some(i) = st.ma_keys.swallow.iter().position(|k| *k == key) {
+                            // The release of a press that picked an executor.
+                            st.ma_keys.swallow.remove(i);
+                            return None;
+                        }
+                    }
+                    if st.ma_keys.armed() && st.modules.ma_keys {
+                        // A grandMA3 keyword is waiting: the press picks the executor.
+                        let picks = pressed || m.mode == ButtonMode::Latch;
+                        if picks && st.ma_keys.pick.is_none() {
+                            st.ma_keys.pick = Some((page, m.exec));
+                            if m.mode == ButtonMode::Momentary {
+                                st.ma_keys.swallow.push(key);
+                            }
+                        }
+                        return None;
+                    }
                     match m.mode {
                         ButtonMode::Momentary => Action::Key {
                             page,
@@ -727,6 +746,13 @@ pub fn feedback(st: &State, m: &Mapping) -> Fb {
     }
 }
 
+/// A button while a grandMA3 keyword waits for an executor: lit and dark in turns (the
+/// executor colour while lit, also on empty executors).
+pub fn blinking(mut fb: Fb, on: bool) -> Fb {
+    fb.level = if on { Level::On } else { Level::Off };
+    fb
+}
+
 /// Executor objects whose key shows their fader value: groups and masters.
 pub fn is_master(class: &str) -> bool {
     class == "Group" || class.starts_with("Master")
@@ -745,12 +771,18 @@ pub fn device_feedback(
             .find(|m| m.device == device && m.control == name)
     };
     let table = st.midi.colors.get(device).map(Vec::as_slice).unwrap_or(&[]);
+    let blink = (st.ma_keys.armed() && st.modules.ma_keys)
+        .then(|| crate::ma_keys::blink_on(crate::state::now_ms()));
+    let shown = |m: &Mapping| match blink {
+        Some(on) if m.kind == Kind::Button => blinking(feedback(st, m), on),
+        _ => feedback(st, m),
+    };
     let mut out = Vec::new();
     if let Some(p) = profile {
         for c in &p.controls {
             let source = c.shows.as_deref().unwrap_or(&c.name);
             let m = mapped(source);
-            let fb = m.map(|m| feedback(st, m)).unwrap_or_default();
+            let fb = m.map(shown).unwrap_or_default();
             let mut c = c.clone();
             if let Some(m) = m {
                 m.feedback.apply(&mut c);
@@ -769,7 +801,7 @@ pub fn device_feedback(
         let mut c = m.control();
         m.feedback.apply(&mut c);
         m.led.apply(&mut c);
-        let fb = feedback(st, m);
+        let fb = shown(m);
         if m.color_led {
             apply_color_led(table, &fb, &mut c);
         }
@@ -1511,6 +1543,54 @@ mod tests {
                 pressed: false
             }]
         );
+    }
+
+    #[test]
+    fn grandma3_keyword_makes_buttons_pick_an_executor() {
+        let mut st = state();
+        st.modules.ma_keys = true;
+        let m = button(note(8), ButtonMode::Momentary, FeedbackAddr::default());
+        st.midi.mappings.push(m.clone());
+        let fader = Mapping {
+            control: "F1".into(),
+            kind: Kind::Fader,
+            midi: cc(1),
+            exec: 202,
+            ..m.clone()
+        };
+        st.midi.mappings.push(fader);
+        crate::ma_keys::on_event(&mut st, Some("Store".into()), Some("Store ".into()));
+
+        // Buttons blink, lit or dark in turns; faders keep their feedback.
+        let fb = device_feedback(&st, "Some Pad", None);
+        let level = |name: &str| fb.iter().find(|(c, _)| c.name == name).unwrap().1.level;
+        assert!(matches!(level(&m.control), Level::On | Level::Off));
+        assert_eq!(blinking(feedback(&st, &m), false).level, Level::Off);
+        assert_eq!(blinking(feedback(&st, &m), true).level, Level::On);
+        assert_eq!(level("F1"), Level::Dim);
+
+        // The press picks the executor instead of pressing its key; the release is dropped.
+        assert!(press(&mut st, &m, 127).is_empty());
+        assert_eq!(st.ma_keys.pick.take(), Some((1, 201)));
+        st.ma_keys.keyword = None; // the plugin cleared the command line
+        assert!(press(&mut st, &m, 0).is_empty());
+        // Afterwards the button is an executor key again.
+        assert_eq!(
+            press(&mut st, &m, 127),
+            vec![Action::Key {
+                page: 1,
+                exec: 201,
+                pressed: true
+            }]
+        );
+
+        // Switched off: a keyword on the command line changes nothing.
+        st.modules.ma_keys = false;
+        crate::ma_keys::on_event(&mut st, Some("Store".into()), Some("Store ".into()));
+        assert!(!st.ma_keys.armed());
+        st.ma_keys.keyword = Some("Store".into());
+        assert_eq!(press(&mut st, &m, 0).len(), 1);
+        assert_eq!(st.ma_keys.pick, None);
     }
 
     #[test]

@@ -491,9 +491,10 @@ struct ModulesReq {
     midi: Option<bool>,
     cdj: Option<bool>,
     virtual_controller: Option<bool>,
+    ma_keys: Option<bool>,
 }
 
-/// Switches MIDI, DJ Link or the virtual controller on or off and saves it to boothmate.toml.
+/// Switches MIDI, DJ Link, the virtual controller or grandMA3 keys on or off and saves it to boothmate.toml.
 async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl IntoResponse {
     let mut saves = vec![];
     app.modules.send_modify(|m| {
@@ -509,9 +510,22 @@ async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl I
             m.virtual_controller = v;
             saves.push(("midi", "virtual_controller", v));
         }
+        if let Some(v) = r.ma_keys {
+            m.ma_keys = v;
+            saves.push(("ma", "keys", v));
+        }
     });
     let m = *app.modules.borrow();
-    app.update(|st| st.modules = m);
+    app.update(|st| {
+        st.modules = m;
+        if !m.ma_keys {
+            st.ma_keys.keyword = None;
+            st.ma_keys.text = None;
+        }
+    });
+    if r.ma_keys.is_some() {
+        crate::ma_keys::send_setting(&app);
+    }
     for (section, key, v) in saves {
         if let Err(e) =
             crate::config::save_value(&app.dir, section, key, if v { "true" } else { "false" })

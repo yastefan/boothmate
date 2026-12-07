@@ -359,6 +359,9 @@
           <p class="muted small-l">Off: a new mapping stays on the page shown now.</p>
           <h3>Executors</h3>
           <label class="opt"><input type="checkbox" id="empty-rows" checked> Show empty rows</label>
+          <h3>grandMA3 keys</h3>
+          <button id="keys-on" class="switch" title="Press Store, Edit, Assign, Delete, Label, Update, Off, Goto or Select in grandMA3: the executor buttons blink, and the next button press picks that executor.">grandMA3 keys</button>
+          <p class="muted small-l" id="keys-note"></p>
           <h3>Presets</h3>
           <div class="presets">
             <label>Controller <select id="pre-dev"></select></label>
@@ -378,6 +381,7 @@
         <div class="right"><button id="learn" class="big">Learn</button></div>
       </div>
       <p id="learn-hint" class="hint" hidden></p>
+      <p id="keys-hint" class="hint" hidden></p>
       <div class="wing exec-bar"></div>
     </div>
     <div class="card" id="vc-box" hidden>
@@ -1146,10 +1150,20 @@ function renderModules(st) {
   $("midi-off-note").textContent = mo.midi ? "" : "Switched off: no MIDI thread, no port scanning. Mappings stay.";
   $("midi-settings").hidden = !mo.midi;
   $("vc-box").hidden = !(mo.midi && mo.virtual_controller);
+  sw("keys-on", mo.ma_keys, "grandMA3 keys");
+  const k = st.ma_keys, connected = st.connections.plugin_connected;
+  $("keys-note").textContent = !connected ? "Works once the plugin is connected."
+    : !k.supported ? "Needs plugin 0.6.0 or later: update it in the grandMA3 tab."
+    : mo.ma_keys ? "Press Store, Edit, Assign ... in grandMA3: the executor buttons blink, the next button press picks the executor. Esc in grandMA3 cancels."
+    : "Off: executor buttons always send their key.";
+  const armed = mo.ma_keys && k.keyword;
+  $("keys-hint").hidden = !armed;
+  if (armed) $("keys-hint").textContent = `${k.text.trim()}: press an executor button on the controller, or Esc in grandMA3 to cancel.`;
 }
 const toggle = key => () => last && post("/api/modules", { [key]: !last.modules[key] });
 $("cdj-on").onclick = toggle("cdj");
 $("midi-on").onclick = toggle("midi");
+$("keys-on").onclick = toggle("ma_keys");
 
 // Health: one entry per connection, shared by the status tab, the tab dots and the live view. -----
 const RANK = { off: 0, ok: 1, warn: 2, bad: 3 };
