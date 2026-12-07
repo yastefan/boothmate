@@ -113,6 +113,7 @@ pub async fn run(app: Arc<App>, mut test_rx: mpsc::UnboundedReceiver<Vec<u8>>) {
         let file = load_mappings(&app.dir);
         st.midi.mappings = file.mapping;
         st.midi.colors = file.colors;
+        st.midi.keys = file.keys;
         st.midi.disabled = app.config.midi.disabled.clone();
     });
     let mut first = true;
@@ -180,7 +181,11 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
     let mut changes = app.changes.subscribe();
     let mut modules = app.modules.subscribe();
     let mut tick = tokio::time::interval(Duration::from_millis(250));
+    // Faster while buttons blink for a grandMA3 keyword (see `ma_keys`).
+    let mut blink = tokio::time::interval(Duration::from_millis(50));
+    blink.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
+        let blinking = app.state.lock().unwrap().ma_keys.armed();
         tokio::select! {
             Some(ev) = ev_rx.recv() => match ev {
                 ports::Event::Message { port, bytes } => {
@@ -220,6 +225,7 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
             r = changes.changed() => if r.is_err() { return },
             r = modules.changed() => if r.is_err() { return } else { publish_devices(&app, &devices) },
             _ = tick.tick() => {}
+            _ = blink.tick(), if blinking => {}
         }
         let (rev, disabled) = {
             let st = app.state.lock().unwrap();
@@ -235,6 +241,7 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
                 MappingFile {
                     mapping: st.midi.mappings.clone(),
                     colors: st.midi.colors.clone(),
+                    keys: st.midi.keys.clone(),
                 }
             };
             save_mappings(&app.dir, &file);
@@ -300,6 +307,7 @@ fn handle_input(app: &Arc<App>, d: &mut Device, bytes: &[u8]) {
     }
     let step = d.profile.as_ref().map(|p| p.encoder_step).unwrap_or(1.0);
     let mut actions = vec![];
+    let mut pick = None;
     let mut read_only = false;
     let mut through_zero = false;
     let mut name = String::new();
@@ -312,13 +320,14 @@ fn handle_input(app: &Arc<App>, d: &mut Device, bytes: &[u8]) {
             .is_none();
         name = control.name.clone();
         actions = mapping::on_input(st, &d.id, &control, generic, input, step);
+        pick = st.ma_keys.pick.take();
         read_only = st.connections.profile_fallback;
         if !read_only {
             for a in &actions {
                 through_zero |= mapping::apply_local(st, a);
             }
         }
-        if read_only && !actions.is_empty() {
+        if read_only && (!actions.is_empty() || pick.is_some()) {
             st.midi.error =
                 Some("grandMA3 version without verified profile: MIDI is read-only".into());
         }
@@ -330,6 +339,9 @@ fn handle_input(app: &Arc<App>, d: &mut Device, bytes: &[u8]) {
     d.resend.insert(name.clone(), now + RESEND);
     d.last_input.insert(name, now);
     crate::log::debug(&format!("midi: {} {:?} -> {actions:?}", d.id, input));
+    if let Some((page, exec)) = pick.filter(|_| !read_only) {
+        crate::ma_keys::send_pick(app, page, exec);
+    }
     if !read_only {
         let delay = match actions.first() {
             Some(mapping::Action::Key { .. } | mapping::Action::Tap { .. }) => {

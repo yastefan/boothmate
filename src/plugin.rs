@@ -29,6 +29,13 @@ pub enum Event {
     Error {
         msg: String,
     },
+    /// The grandMA3 keyword waiting on the command line (plugin 0.6.0+).
+    Modifier {
+        #[serde(default)]
+        keyword: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
     Setup(crate::setup::Report),
     Update {
         state: String,
@@ -188,7 +195,12 @@ fn handle_line(app: &Arc<App>, line: &str) {
             }
             *app.profile.write().unwrap() = p.clone();
             let supported = crate::tempo::version_at_least(&plugin, crate::setup::SETUP_PLUGIN);
+            let keys = crate::tempo::version_at_least(&plugin, crate::ma_keys::PLUGIN);
             app.update(|st| {
+                st.ma_keys = crate::ma_keys::MaKeys {
+                    supported: keys,
+                    ..Default::default()
+                };
                 crate::plugin_update::on_hello(st, &plugin);
                 st.ma3_setup = crate::setup::Ma3Setup {
                     supported,
@@ -204,6 +216,7 @@ fn handle_line(app: &Arc<App>, line: &str) {
             if supported {
                 let _ = app.plugin_ops.send(json!({ "op": "setup" }).to_string());
             }
+            crate::ma_keys::send_setting(app);
         }
         Event::Page { page, executors } => {
             crate::log::debug(&format!(
@@ -227,6 +240,13 @@ fn handle_line(app: &Arc<App>, line: &str) {
         }
         Event::Update { state, msg } => {
             app.update(|st| crate::plugin_update::on_event(st, &state, msg));
+        }
+        Event::Modifier { keyword, text } => {
+            app.update(|st| crate::ma_keys::on_event(st, keyword, text));
+        }
+        Event::Error { msg } if msg.starts_with("modifier:") => {
+            // A pick that came too late (the command line was cleared meanwhile).
+            crate::log::warn(&format!("plugin: {msg}"));
         }
         Event::Error { msg } => {
             crate::log::warn(&format!("plugin: {msg}"));
@@ -272,6 +292,26 @@ mod tests {
             Event::Page {
                 page: Some(2),
                 executors: vec![]
+            }
+        );
+
+        let m: Event = serde_json::from_str(
+            r#"{"ev":"modifier","on":true,"keyword":"Store","text":"Store "}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            m,
+            Event::Modifier {
+                keyword: Some("Store".into()),
+                text: Some("Store ".into())
+            }
+        );
+        let m: Event = serde_json::from_str(r#"{"ev":"modifier","on":false}"#).unwrap();
+        assert_eq!(
+            m,
+            Event::Modifier {
+                keyword: None,
+                text: None
             }
         );
 

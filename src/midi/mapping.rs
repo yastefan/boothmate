@@ -7,6 +7,39 @@ use crate::state::{OscEvent, Playback, State};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// grandMA3 keys (see `ma_keys`) on one controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceKeys {
+    /// Its buttons blink and pick executors while a keyword waits.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// A MIDI value sent to the buttons instead of blinking (on RGB pads: the palette colour).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub led: Option<u16>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for DeviceKeys {
+    fn default() -> Self {
+        DeviceKeys {
+            enabled: true,
+            led: None,
+        }
+    }
+}
+
+impl DeviceKeys {
+    pub fn is_default(&self) -> bool {
+        *self == DeviceKeys::default()
+    }
+}
+
+/// Colour table entry for executors without an appearance colour.
+pub const NO_COLOR: &str = "none";
+
 /// One control mapped to one executor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Mapping {
@@ -110,7 +143,7 @@ impl FeedbackAddr {
 /// One entry of a controller's colour table: the MIDI values that show this colour.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ColorLed {
-    /// `#rrggbb`.
+    /// `#rrggbb`, or [`NO_COLOR`] for executors without an appearance colour.
     pub color: String,
     pub on: u16,
     /// Value while the executor is not running; unset = the mapping's dim value.
@@ -124,13 +157,17 @@ pub fn apply_color_led(table: &[ColorLed], fb: &Fb, c: &mut Control) {
     if c.addr.is_none() || c.kind != Kind::Button {
         return;
     }
-    let Some(rgb) = fb.color.as_deref().and_then(super::device::parse_color) else {
-        return;
+    let entry = match fb.color.as_deref().and_then(super::device::parse_color) {
+        Some(rgb) => {
+            let entries = table
+                .iter()
+                .filter_map(|e| super::device::parse_color(&e.color).map(|c| (e, c)));
+            super::device::nearest_color(entries, |(_, c)| *c, rgb).map(|(e, _)| e)
+        }
+        // No appearance colour (or none grandMA3 could tell): the table's default, if any.
+        None => table.iter().find(|e| e.color == NO_COLOR),
     };
-    let entries = table
-        .iter()
-        .filter_map(|e| super::device::parse_color(&e.color).map(|c| (e, c)));
-    let Some((e, _)) = super::device::nearest_color(entries, |(_, c)| *c, rgb) else {
+    let Some(e) = entry else {
         return;
     };
     let (dim, off) = match c.feedback {
@@ -241,6 +278,9 @@ pub struct MappingFile {
     /// Colour tables per device id (see [`Mapping::color_led`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub colors: BTreeMap<String, Vec<ColorLed>>,
+    /// grandMA3 keys per device id; a device not listed takes part and blinks.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keys: BTreeMap<String, DeviceKeys>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -265,6 +305,9 @@ pub struct Fb {
     pub value: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// A MIDI value that replaces the LED's on/dim/off value (grandMA3 keys, see `ma_keys`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub led: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -331,6 +374,8 @@ pub struct MidiState {
     pub mappings: Vec<Mapping>,
     /// Colour tables per device id, saved with the mappings.
     pub colors: BTreeMap<String, Vec<ColorLed>>,
+    /// grandMA3 keys per device id, saved with the mappings.
+    pub keys: BTreeMap<String, DeviceKeys>,
     pub learn: Option<Learn>,
     /// Feedback per device id and control name.
     pub feedback: BTreeMap<String, BTreeMap<String, Fb>>,
@@ -429,6 +474,26 @@ pub fn on_input(
                         MsgType::Note => input.value > 0,
                         _ => input.value * 2 > max,
                     };
+                    let key = (device.to_string(), control.name.clone());
+                    if !pressed && m.mode == ButtonMode::Momentary {
+                        if let Some(i) = st.ma_keys.swallow.iter().position(|k| *k == key) {
+                            // The release of a press that picked an executor.
+                            st.ma_keys.swallow.remove(i);
+                            return None;
+                        }
+                    }
+                    let takes_part = st.midi.keys.get(device).is_none_or(|k| k.enabled);
+                    if st.ma_keys.armed() && st.modules.ma_keys && takes_part {
+                        // A grandMA3 keyword is waiting: the press picks the executor.
+                        let picks = pressed || m.mode == ButtonMode::Latch;
+                        if picks && st.ma_keys.pick.is_none() {
+                            st.ma_keys.pick = Some((page, m.exec));
+                            if m.mode == ButtonMode::Momentary {
+                                st.ma_keys.swallow.push(key);
+                            }
+                        }
+                        return None;
+                    }
                     match m.mode {
                         ButtonMode::Momentary => Action::Key {
                             page,
@@ -724,7 +789,15 @@ pub fn feedback(st: &State, m: &Mapping) -> Fb {
         color: e.color.clone(),
         value,
         text: Some(name),
+        led: None,
     }
+}
+
+/// A button while a grandMA3 keyword waits for an executor: lit and dark in turns (the
+/// executor colour while lit, also on empty executors).
+pub fn blinking(mut fb: Fb, on: bool) -> Fb {
+    fb.level = if on { Level::On } else { Level::Off };
+    fb
 }
 
 /// Executor objects whose key shows their fader value: groups and masters.
@@ -745,12 +818,26 @@ pub fn device_feedback(
             .find(|m| m.device == device && m.control == name)
     };
     let table = st.midi.colors.get(device).map(Vec::as_slice).unwrap_or(&[]);
+    let keys = st.midi.keys.get(device).copied().unwrap_or_default();
+    let waiting = st.ma_keys.armed() && st.modules.ma_keys && keys.enabled;
+    let blink = (waiting && keys.led.is_none())
+        .then(|| crate::ma_keys::blink_on(crate::state::now_ms()));
+    let fixed = keys.led.filter(|_| waiting);
+    let shown = |m: &Mapping| match (blink, fixed) {
+        (Some(on), _) if m.kind == Kind::Button => blinking(feedback(st, m), on),
+        (_, Some(v)) if m.kind == Kind::Button => Fb {
+            level: Level::On,
+            led: Some(v),
+            ..feedback(st, m)
+        },
+        _ => feedback(st, m),
+    };
     let mut out = Vec::new();
     if let Some(p) = profile {
         for c in &p.controls {
             let source = c.shows.as_deref().unwrap_or(&c.name);
             let m = mapped(source);
-            let fb = m.map(|m| feedback(st, m)).unwrap_or_default();
+            let fb = m.map(shown).unwrap_or_default();
             let mut c = c.clone();
             if let Some(m) = m {
                 m.feedback.apply(&mut c);
@@ -769,7 +856,7 @@ pub fn device_feedback(
         let mut c = m.control();
         m.feedback.apply(&mut c);
         m.led.apply(&mut c);
-        let fb = feedback(st, m);
+        let fb = shown(m);
         if m.color_led {
             apply_color_led(table, &fb, &mut c);
         }
@@ -785,6 +872,13 @@ pub fn encode(profile: Option<&DeviceProfile>, c: &Control, fb: &Fb) -> Vec<Vec<
         let v = (v.clamp(0.0, 100.0) / 100.0) * (max - min) as f32;
         min + v.round() as u16
     };
+    if let (Some(v), Some(a)) = (fb.led, c.out_addr()) {
+        match c.feedback {
+            Feedback::Led { .. } => return vec![a.encode(v)],
+            Feedback::Rgb { bright, .. } => return vec![a.encode_on_channel(bright, v)],
+            _ => {}
+        }
+    }
     match (&c.feedback, c.out_addr()) {
         (Feedback::Led { on, dim, off }, Some(a)) => {
             let v = match fb.level {
@@ -1137,6 +1231,15 @@ mod tests {
         assert_eq!(msgs(&st), vec![vec![0x90, 8, 10]]);
         st.executors[1].color = Some("#0061ff".into());
         assert_eq!(msgs(&st), vec![vec![0x90, 8, 9]]);
+        // No appearance: the mapping's own values, or the table's "none" entry.
+        st.executors[1].color = None;
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 1]]);
+        st.midi
+            .colors
+            .get_mut("Some Pad")
+            .unwrap()
+            .push(e(NO_COLOR, 30, Some(31)));
+        assert_eq!(msgs(&st), vec![vec![0x90, 8, 31]]);
     }
 
     #[test]
@@ -1416,7 +1519,14 @@ mod tests {
             color: Some(color.into()),
             value,
             text: Some("Wash".into()),
+            led: None,
         };
+        // grandMA3 keys with a fixed LED value: that palette colour, at full brightness.
+        let fixed = Fb {
+            led: Some(9),
+            ..fb(Level::On, "#ff0000", None)
+        };
+        assert_eq!(encode(Some(apc), pad, &fixed), vec![vec![0x96, 0, 9]]);
         assert_eq!(
             encode(Some(apc), pad, &fb(Level::On, "#ff0000", None)),
             vec![vec![0x96, 0, 5]]
@@ -1511,6 +1621,71 @@ mod tests {
                 pressed: false
             }]
         );
+    }
+
+    #[test]
+    fn grandma3_keyword_makes_buttons_pick_an_executor() {
+        let mut st = state();
+        st.modules.ma_keys = true;
+        let m = button(note(8), ButtonMode::Momentary, FeedbackAddr::default());
+        st.midi.mappings.push(m.clone());
+        let fader = Mapping {
+            control: "F1".into(),
+            kind: Kind::Fader,
+            midi: cc(1),
+            exec: 202,
+            ..m.clone()
+        };
+        st.midi.mappings.push(fader);
+        crate::ma_keys::on_event(&mut st, Some("Store".into()), Some("Store ".into()));
+
+        // Buttons blink, lit or dark in turns; faders keep their feedback.
+        let fb = device_feedback(&st, "Some Pad", None);
+        let level = |name: &str| fb.iter().find(|(c, _)| c.name == name).unwrap().1.level;
+        assert!(matches!(level(&m.control), Level::On | Level::Off));
+        assert_eq!(blinking(feedback(&st, &m), false).level, Level::Off);
+        assert_eq!(blinking(feedback(&st, &m), true).level, Level::On);
+        assert_eq!(level("F1"), Level::Dim);
+
+        // A fixed LED value instead of blinking.
+        let keys = |enabled, led| DeviceKeys { enabled, led };
+        st.midi.keys.insert("Some Pad".into(), keys(true, Some(21)));
+        let fb = device_feedback(&st, "Some Pad", None);
+        let led = |name: &str| fb.iter().find(|(c, _)| c.name == name).unwrap().1.led;
+        assert_eq!(led(&m.control), Some(21));
+        assert_eq!(led("F1"), None);
+        // A controller that does not take part: normal feedback, normal keys.
+        st.midi.keys.insert("Some Pad".into(), keys(false, None));
+        let fb = device_feedback(&st, "Some Pad", None);
+        let level = |name: &str| fb.iter().find(|(c, _)| c.name == name).unwrap().1.level;
+        assert_eq!(level(&m.control), Level::Dim);
+        assert_eq!(press(&mut st, &m, 127).len(), 1);
+        assert_eq!(press(&mut st, &m, 0).len(), 1);
+        assert_eq!(st.ma_keys.pick, None);
+        st.midi.keys.clear();
+
+        // The press picks the executor instead of pressing its key; the release is dropped.
+        assert!(press(&mut st, &m, 127).is_empty());
+        assert_eq!(st.ma_keys.pick.take(), Some((1, 201)));
+        st.ma_keys.keyword = None; // the plugin cleared the command line
+        assert!(press(&mut st, &m, 0).is_empty());
+        // Afterwards the button is an executor key again.
+        assert_eq!(
+            press(&mut st, &m, 127),
+            vec![Action::Key {
+                page: 1,
+                exec: 201,
+                pressed: true
+            }]
+        );
+
+        // Switched off: a keyword on the command line changes nothing.
+        st.modules.ma_keys = false;
+        crate::ma_keys::on_event(&mut st, Some("Store".into()), Some("Store ".into()));
+        assert!(!st.ma_keys.armed());
+        st.ma_keys.keyword = Some("Store".into());
+        assert_eq!(press(&mut st, &m, 0).len(), 1);
+        assert_eq!(st.ma_keys.pick, None);
     }
 
     #[test]

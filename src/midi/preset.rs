@@ -3,7 +3,7 @@
 //! folder) are compiled into Boothmate; they cannot be deleted, and a file of the same name in
 //! the data folder is listed next to them.
 
-use super::mapping::{ColorLed, Mapping};
+use super::mapping::{ColorLed, DeviceKeys, Mapping};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,9 @@ pub struct PresetFile {
     /// The controller's colour table (LED values by executor colour).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub colors: Vec<ColorLed>,
+    /// The controller's grandMA3 keys setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<DeviceKeys>,
 }
 
 /// A preset in the list of the web UI.
@@ -144,13 +147,15 @@ pub fn read(data: &Path, file: &str) -> Result<PresetFile, String> {
     toml::from_str(&text).map_err(|e| format!("{file}: {e}"))
 }
 
-/// Saves the mappings and colour table of `device` as preset `name`; returns the file name.
+/// Saves the mappings, colour table and grandMA3 keys setting of `device` as preset `name`;
+/// returns the file name.
 pub fn save(
     data: &Path,
     name: &str,
     device: &str,
     all: &[Mapping],
     colors: &[ColorLed],
+    keys: Option<DeviceKeys>,
 ) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
@@ -166,6 +171,7 @@ pub fn save(
         device: device.into(),
         mapping,
         colors: colors.to_vec(),
+        keys,
     };
     let text = toml::to_string(&preset).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir(data)).map_err(|e| e.to_string())?;
@@ -281,7 +287,7 @@ mod tests {
             m("apc", "Pad 2", 102),
             m("other", "Pad 1", 201),
         ];
-        let file = save(&data, "Club A", "apc", &all, &[]).unwrap();
+        let file = save(&data, "Club A", "apc", &all, &[], None).unwrap();
         let list: Vec<_> = list(&data).into_iter().filter(|p| !p.builtin).collect();
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].name.as_str(), list[0].count), ("Club A", 2));
@@ -300,7 +306,7 @@ mod tests {
 
         delete(&data, &file).unwrap();
         assert!(super::list(&data).iter().all(|p| p.builtin));
-        assert!(save(&data, "x", "nobody", &all, &[]).is_err());
+        assert!(save(&data, "x", "nobody", &all, &[], None).is_err());
         let _ = std::fs::remove_dir_all(&data);
     }
 }

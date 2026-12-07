@@ -56,6 +56,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/midi/test", post(test_midi))
         .route("/api/midi/port", post(set_port))
         .route("/api/midi/colors", post(set_colors))
+        .route("/api/midi/keys", post(set_keys))
         .route("/api/midi/presets", get(list_presets))
         .route("/api/midi/preset/save", post(save_preset))
         .route("/api/midi/preset/load", post(load_preset))
@@ -169,15 +170,41 @@ struct ColorsReq {
 }
 
 /// Replaces a controller's colour table (LED values by executor colour).
+#[derive(Deserialize)]
+struct KeysReq {
+    device: String,
+    #[serde(flatten)]
+    keys: mapping::DeviceKeys,
+}
+
+/// grandMA3 keys on one controller: takes part or not, blink or a fixed LED value.
+async fn set_keys(Ax(app): Ax<Arc<App>>, Json(r): Json<KeysReq>) -> impl IntoResponse {
+    if r.device.is_empty() {
+        return (StatusCode::BAD_REQUEST, "pick a controller");
+    }
+    if r.keys.led.is_some_and(|v| v > 127) {
+        return (StatusCode::BAD_REQUEST, "LED values are 0-127");
+    }
+    app.update(|st| {
+        if r.keys.is_default() {
+            st.midi.keys.remove(&r.device);
+        } else {
+            st.midi.keys.insert(r.device.clone(), r.keys);
+        }
+        st.midi.rev += 1;
+    });
+    (StatusCode::OK, "ok")
+}
+
 async fn set_colors(Ax(app): Ax<Arc<App>>, Json(r): Json<ColorsReq>) -> impl IntoResponse {
     if r.device.is_empty() {
         return (StatusCode::BAD_REQUEST, "pick a controller");
     }
     if r.colors
         .iter()
-        .any(|c| crate::midi::device::parse_color(&c.color).is_none())
+        .any(|c| c.color != mapping::NO_COLOR && crate::midi::device::parse_color(&c.color).is_none())
     {
-        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb");
+        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb or \"none\"");
     }
     app.update(|st| {
         if r.colors.is_empty() {
@@ -312,12 +339,13 @@ struct PresetReq {
 
 /// Saves the mappings of one controller as a preset in presets/.
 async fn save_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
-    let (all, colors) = {
+    let (all, colors, keys) = {
         let st = app.state.lock().unwrap();
         let colors = st.midi.colors.get(&r.device).cloned().unwrap_or_default();
-        (st.midi.mappings.clone(), colors)
+        let keys = st.midi.keys.get(&r.device).copied();
+        (st.midi.mappings.clone(), colors, keys)
     };
-    match crate::midi::preset::save(&app.dir, &r.name, &r.device, &all, &colors) {
+    match crate::midi::preset::save(&app.dir, &r.name, &r.device, &all, &colors, keys) {
         Ok(file) => {
             crate::log::info(&format!("MIDI: saved preset {file}"));
             (StatusCode::OK, file)
@@ -342,6 +370,9 @@ async fn load_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl In
             st.midi
                 .colors
                 .insert(r.device.clone(), preset.colors.clone());
+        }
+        if let Some(k) = preset.keys {
+            st.midi.keys.insert(r.device.clone(), k);
         }
         st.midi.rev += 1;
     });
@@ -491,9 +522,10 @@ struct ModulesReq {
     midi: Option<bool>,
     cdj: Option<bool>,
     virtual_controller: Option<bool>,
+    ma_keys: Option<bool>,
 }
 
-/// Switches MIDI, DJ Link or the virtual controller on or off and saves it to boothmate.toml.
+/// Switches MIDI, DJ Link, the virtual controller or grandMA3 keys on or off and saves it to boothmate.toml.
 async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl IntoResponse {
     let mut saves = vec![];
     app.modules.send_modify(|m| {
@@ -509,9 +541,22 @@ async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl I
             m.virtual_controller = v;
             saves.push(("midi", "virtual_controller", v));
         }
+        if let Some(v) = r.ma_keys {
+            m.ma_keys = v;
+            saves.push(("ma", "keys", v));
+        }
     });
     let m = *app.modules.borrow();
-    app.update(|st| st.modules = m);
+    app.update(|st| {
+        st.modules = m;
+        if !m.ma_keys {
+            st.ma_keys.keyword = None;
+            st.ma_keys.text = None;
+        }
+    });
+    if r.ma_keys.is_some() {
+        crate::ma_keys::send_setting(&app);
+    }
     for (section, key, v) in saves {
         if let Err(e) =
             crate::config::save_value(&app.dir, section, key, if v { "true" } else { "false" })

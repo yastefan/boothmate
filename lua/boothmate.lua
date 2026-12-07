@@ -17,6 +17,10 @@
 --   Boothmate -> plugin  {"op":"hello","token":"..."}  {"op":"resync"}
 --                        {"op":"speed","master":1,"bpm":128.0}  speed master 3.1 to an exact BPM
 --                        {"op":"phase","master":1}              re-sync its phasers (FastSync)
+--                        {"op":"modifier","enabled":true,"keywords":["Store","Edit"]}
+--                                                               watch the command line for them
+--                        {"op":"modifier_exec","page":1,"exec":201}
+--                                                               Esc, then "<command line> Page 1.201"
 --                        {"op":"setup"}                         report OSC lines and Art-Net timecode input
 --                        {"op":"setup_apply","osc":[{port,dest,send,receive,name,prefix}],
 --                         "artnet_tc":{stream,slot},"autostart":true}
@@ -28,6 +32,8 @@
 --                        {"ev":"setup","osc":{input,output,lines:[...]},"artnet":{input,timecode:[...]},
 --                         "autostart":{ok,command,macro,macro_command,remote,...},"changes":["..."]}
 --                        {"ev":"update","state":"restarting"|"failed","version":"...","msg":"..."}
+--                        {"ev":"modifier","on":true,"keyword":"Store","text":"Store "}
+--                                                               keyword absent = nothing armed
 --                        {"ev":"error","msg":"..."}
 --
 -- Change detection: HookObjectChange on every assigned object, its appearance and the pools
@@ -41,7 +47,7 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.5.2"
+local VERSION = "0.6.1"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
@@ -714,6 +720,100 @@ local function applyAutostart(changes)
   end
 end
 
+---------------------------------------------------------------------------------------------
+-- grandMA3 keys on controller executors (0.6.0+)
+---------------------------------------------------------------------------------------------
+-- With the option on in Boothmate, the plugin watches the user's command line. When it holds
+-- one of the keywords Boothmate sent (Store, Edit, ...: pressed on the console or typed), the
+-- plugin reports it, Boothmate blinks the mapped executor buttons, and the next button press
+-- comes back here as "modifier_exec". An executor key sent over OSC does not complete the
+-- command line (it runs the key function), so the plugin clears the line with Esc and runs
+-- the whole command itself. grandMA3 still opens its own pop-ups (Store: Merge, Overwrite ...).
+
+local MODIFIER_WAIT = 0.5 -- seconds to wait for Esc to clear the command line
+
+local function cmdText()
+  local ok, t = pcall(function() return CmdObj().cmdtext end)
+  if ok and type(t) == "string" then return t end
+  return nil
+end
+
+-- The keyword the command line starts with, if it is one of S.keywords and the rest are only
+-- options (/Merge ...) or, for Assign, an object to assign.
+local function armedKeyword(text)
+  if not text or not S.keywords then return nil end
+  local first, rest = text:match("^%s*(%S+)(.*)$")
+  if not first then return nil end
+  local kw
+  for _, k in ipairs(S.keywords) do
+    if k:lower() == first:lower() then kw = k break end
+  end
+  if not kw then return nil end
+  local object = rest:gsub("/%S+", ""):match("^%s*(.-)%s*$")
+  if object ~= "" and kw:lower() ~= "assign" then return nil end
+  return kw
+end
+
+-- The full command for an executor: "Store /Merge" -> "Store /Merge Page 1.201",
+-- "Assign Sequence 5" -> "Assign Sequence 5 At Page 1.201".
+local function modifierCommand(text, page, exec)
+  local line = text:match("^%s*(.-)%s*$")
+  local object = line:match("^%S+(.*)$"):gsub("/%S+", ""):match("^%s*(.-)%s*$")
+  local target = string.format("Page %d.%d", page, exec)
+  if object == "" or object:lower():match("at$") then
+    return line .. " " .. target
+  end
+  return line .. " At " .. target
+end
+
+local function modifierState(text)
+  local kw = armedKeyword(text)
+  local msg = { ev = "modifier", on = S.modifierOn and true or false }
+  if kw then msg.keyword = kw; msg.text = text end
+  return msg
+end
+
+local function setModifier(msg)
+  S.modifierOn = msg.enabled and true or false
+  S.keywords = {}
+  for _, k in ipairs(type(msg.keywords) == "table" and msg.keywords or {}) do
+    if type(k) == "string" and k:match("^%a+$") then S.keywords[#S.keywords + 1] = k end
+  end
+  S.modifierSent = nil
+  log("grandMA3 keys on executors %s (%s)", S.modifierOn and "on" or "off", table.concat(S.keywords, ", "))
+end
+
+local function modifierExec(msg)
+  local page, exec = tonumber(msg.page), tonumber(msg.exec)
+  if not page or not exec or page < 1 or exec < 1 then return "bad executor" end
+  if S.pending then return "busy" end
+  local text = cmdText()
+  if not S.modifierOn or not armedKeyword(text) then return "no keyword on the command line" end
+  S.pending = { cmd = modifierCommand(text, page, exec), stage = "press", t = socket.gettime() }
+  return nil
+end
+
+-- One step per frame: Esc down, Esc up, wait for the empty line, run the command.
+local function servicePending()
+  local p = S.pending
+  if not p then return end
+  if p.stage == "press" then
+    pcall(Keyboard, 1, "press", "Escape", false, false, false, false)
+    p.stage = "release"
+  elseif p.stage == "release" then
+    pcall(Keyboard, 1, "release", "Escape", false, false, false, false)
+    p.stage = "wait"
+  else
+    local text = cmdText() or ""
+    if text:match("^%s*$") or socket.gettime() - p.t > MODIFIER_WAIT then
+      S.pending = nil
+      local ok, r = pcall(Cmd, p.cmd)
+      log("%s: %s", p.cmd, ok and tostring(r) or ("failed: " .. tostring(r)))
+      S.dirty = true
+    end
+  end
+end
+
 local function handle(cl, line)
   local ok, msg = pcall(json.decode, line)
   if not ok or type(msg) ~= "table" then return true end
@@ -725,6 +825,7 @@ local function handle(cl, line)
     end
     cl.ready = true
     send(cl, { ev = "hello", plugin = VERSION, ma = Version() })
+    S.modifierSent = nil
     local okS, page = pcall(snapshot)
     send(cl, okS and page or { ev = "error", msg = "snapshot failed: " .. tostring(page) })
     log("Boothmate connected from %s", tostring(cl.peer))
@@ -735,6 +836,11 @@ local function handle(cl, line)
     if not setSpeed(msg.master, msg.bpm) then
       send(cl, { ev = "error", msg = "bad speed message" })
     end
+  elseif msg.op == "modifier" and cl.ready then
+    setModifier(msg)
+  elseif msg.op == "modifier_exec" and cl.ready then
+    local err = modifierExec(msg)
+    if err then send(cl, { ev = "error", msg = "modifier: " .. err }) end
   elseif msg.op == "phase" and cl.ready then
     phase(msg.master)
   elseif msg.op == "setup" and cl.ready then
@@ -821,6 +927,21 @@ local function loop()
         anyReady = true
       end
     end
+    pcall(servicePending)
+    -- Off: nothing is read, only the "off" state is sent once. On: one local read of the
+    -- command line per frame; a message only when it changed.
+    if anyReady and S.modifierOn ~= nil and (S.modifierOn or not S.modifierSent) then
+      local text = S.modifierOn and cmdText() or nil
+      if not S.modifierSent or text ~= S.modifierText then
+        S.modifierText = text
+        local okM, m = pcall(modifierState, text)
+        local line = okM and json.encode(m) or nil
+        if line and line ~= S.modifierSent then
+          S.modifierSent = line
+          for _, cl in ipairs(S.clients) do if cl.ready then send(cl, m) end end
+        end
+      end
+    end
     if S.updateMacro and not S.stop and socket.gettime() - S.started >= MACRO_CLEANUP_DELAY then
       pcall(deleteMacro, S.updateMacro)
       S.updateMacro = nil
@@ -891,6 +1012,7 @@ local function Main(display_handle, argument)
   S.started = socket.gettime()
   S.settle = { table.unpack(SETTLE_SNAPSHOTS) }
   S.lastSent, S.lastPage = nil, nil
+  S.modifierOn, S.keywords, S.modifierSent, S.pending = nil, nil, nil, nil
   -- HookObjectChange needs the plugin object, not this component.
   S.pluginObject = call(myHandle, "Parent") or myHandle
   -- The loop runs inside this call and yields every frame; onPC calls Cleanup when it returns.
