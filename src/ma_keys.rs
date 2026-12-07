@@ -21,6 +21,51 @@ pub const DEFAULT_KEYWORDS: &[&str] = &[
     "Store", "Edit", "Assign", "Delete", "Label", "Update", "Off", "Goto", "Select",
 ];
 
+/// Which executors a keyword can act on: only their buttons light up and pick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// Every mapped button, empty executors too (Store creates, Edit and Assign open the
+    /// assign menu on an empty executor).
+    All,
+    /// Executors with an object.
+    Assigned,
+    /// Running sequences (and groups or masters above 0).
+    Running,
+}
+
+/// Keyword -> target. Keywords not listed act on every mapped button.
+pub const TARGETS: &[(&str, Target)] = &[
+    ("Store", Target::All),
+    ("Assign", Target::All),
+    ("Edit", Target::All),
+    ("Label", Target::Assigned),
+    ("Delete", Target::Assigned),
+    ("Goto", Target::Assigned),
+    ("Select", Target::Assigned),
+    ("Off", Target::Running),
+    // Update needs an active cue (grandMA3 manual, Update Cues).
+    ("Update", Target::Running),
+];
+
+pub fn target(keyword: &str) -> Target {
+    TARGETS
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(keyword))
+        .map_or(Target::All, |(_, t)| *t)
+}
+
+impl Target {
+    /// Whether an executor showing `level` (see `mapping::feedback`) is a target.
+    pub fn matches(self, level: crate::midi::mapping::Level) -> bool {
+        use crate::midi::mapping::Level;
+        match self {
+            Target::All => true,
+            Target::Assigned => level != Level::Off,
+            Target::Running => level == Level::On,
+        }
+    }
+}
+
 /// Half a blink period: the LEDs are on for this long, then off for this long.
 pub const BLINK_MS: u64 = 250;
 
@@ -106,6 +151,18 @@ mod tests {
         assert!(blink_on(BLINK_MS - 1));
         assert!(!blink_on(BLINK_MS));
         assert!(blink_on(2 * BLINK_MS));
+    }
+
+    #[test]
+    fn targets_by_keyword() {
+        use crate::midi::mapping::Level;
+        assert_eq!(target("Store"), Target::All);
+        assert_eq!(target("edit"), Target::All);
+        assert_eq!(target("Label"), Target::Assigned);
+        assert_eq!(target("Off"), Target::Running);
+        assert_eq!(target("Unknown"), Target::All);
+        assert!(Target::Assigned.matches(Level::Dim) && !Target::Assigned.matches(Level::Off));
+        assert!(Target::Running.matches(Level::On) && !Target::Running.matches(Level::Dim));
     }
 
     #[test]

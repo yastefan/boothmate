@@ -484,13 +484,17 @@ pub fn on_input(
                     }
                     let takes_part = st.midi.keys.get(device).is_none_or(|k| k.enabled);
                     if st.ma_keys.armed() && st.modules.ma_keys && takes_part {
-                        // A grandMA3 keyword is waiting: the press picks the executor.
+                        // A grandMA3 keyword is waiting: the press picks the executor, if the
+                        // keyword can act on it. Other buttons do nothing meanwhile.
                         let picks = pressed || m.mode == ButtonMode::Latch;
                         if picks && st.ma_keys.pick.is_none() {
-                            st.ma_keys.pick = Some((page, m.exec));
-                            if m.mode == ButtonMode::Momentary {
-                                st.ma_keys.swallow.push(key);
+                            let target = st.ma_keys.keyword.as_deref().map(crate::ma_keys::target);
+                            if target.is_some_and(|t| t.matches(feedback(st, m).level)) {
+                                st.ma_keys.pick = Some((page, m.exec));
                             }
+                        }
+                        if pressed && m.mode == ButtonMode::Momentary {
+                            st.ma_keys.swallow.push(key);
                         }
                         return None;
                     }
@@ -823,14 +827,28 @@ pub fn device_feedback(
     let blink = (waiting && keys.led.is_none())
         .then(|| crate::ma_keys::blink_on(crate::state::now_ms()));
     let fixed = keys.led.filter(|_| waiting);
-    let shown = |m: &Mapping| match (blink, fixed) {
-        (Some(on), _) if m.kind == Kind::Button => blinking(feedback(st, m), on),
-        (_, Some(v)) if m.kind == Kind::Button => Fb {
-            level: Level::On,
-            led: Some(v),
-            ..feedback(st, m)
-        },
-        _ => feedback(st, m),
+    let target = st.ma_keys.keyword.as_deref().map(crate::ma_keys::target);
+    let shown = |m: &Mapping| {
+        let fb = feedback(st, m);
+        if m.kind != Kind::Button || !waiting {
+            return fb;
+        }
+        if !target.is_some_and(|t| t.matches(fb.level)) {
+            // Not something the keyword can act on: dark, so the targets stand out.
+            return Fb {
+                level: Level::Off,
+                ..fb
+            };
+        }
+        match (blink, fixed) {
+            (Some(on), _) => blinking(fb, on),
+            (_, Some(v)) => Fb {
+                level: Level::On,
+                led: Some(v),
+                ..fb
+            },
+            _ => fb,
+        }
     };
     let mut out = Vec::new();
     if let Some(p) = profile {
@@ -1678,6 +1696,31 @@ mod tests {
                 pressed: true
             }]
         );
+
+        // Off only acts on running sequences: 201 is off, so it stays dark and does nothing.
+        crate::ma_keys::on_event(&mut st, Some("Off".into()), Some("Off ".into()));
+        let lit = |st: &State| {
+            device_feedback(st, "Some Pad", None)
+                .into_iter()
+                .find(|(c, _)| c.name == m.control)
+                .unwrap()
+                .1
+                .level
+        };
+        assert_eq!(lit(&st), Level::Off);
+        assert!(press(&mut st, &m, 127).is_empty());
+        assert!(press(&mut st, &m, 0).is_empty());
+        assert_eq!(st.ma_keys.pick, None);
+        st.apply_osc(OscEvent::SequenceKey {
+            seq: 1,
+            action: "Go+".into(),
+            state: 1,
+            text: "Seq 1;1 Cue".into(),
+        });
+        assert!(press(&mut st, &m, 127).is_empty());
+        assert_eq!(st.ma_keys.pick.take(), Some((1, 201)));
+        st.ma_keys.keyword = None;
+        assert!(press(&mut st, &m, 0).is_empty());
 
         // Switched off: a keyword on the command line changes nothing.
         st.modules.ma_keys = false;
