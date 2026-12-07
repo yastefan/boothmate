@@ -156,6 +156,10 @@ struct MappingReq {
     pickup: Option<bool>,
     /// Buttons take LED values from the controller's colour table.
     color_led: Option<bool>,
+    /// Buttons: momentary, latch or trigger.
+    mode: Option<mapping::ButtonMode>,
+    /// Replaces the feedback address (empty object = the input address).
+    feedback: Option<mapping::FeedbackAddr>,
 }
 
 #[derive(Deserialize)]
@@ -248,6 +252,12 @@ fn edit_one(m: &mut mapping::Mapping, r: &MappingReq) {
     }
     if let Some(c) = r.color_led {
         m.color_led = c;
+    }
+    if let Some(mode) = r.mode {
+        m.mode = mode;
+    }
+    if let Some(f) = r.feedback {
+        m.feedback = f;
     }
 }
 

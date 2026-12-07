@@ -20,6 +20,8 @@ pub const TEST_PORT: &str = "test";
 
 /// Fader feedback waits this long after the last input on a control.
 const HOLD: Duration = Duration::from_millis(400);
+/// Feedback for a control goes out again this long after its last input (see `Device::resend`).
+const RESEND: Duration = Duration::from_millis(150);
 
 pub fn mappings_path(dir: &Path) -> PathBuf {
     dir.join("midi.toml")
@@ -62,6 +64,8 @@ struct Device {
     last_input: HashMap<String, Instant>,
     /// Last messages sent per control.
     sent: HashMap<String, Vec<Vec<u8>>>,
+    /// Controls whose feedback goes out again at this time, even if unchanged.
+    resend: HashMap<String, Instant>,
 }
 
 /// The device profile for a port, if one matches.
@@ -89,6 +93,7 @@ impl Device {
             touched: HashSet::new(),
             last_input: HashMap::new(),
             sent: HashMap::new(),
+            resend: HashMap::new(),
         }
     }
 
@@ -279,7 +284,7 @@ fn publish_ports(app: &App, list: &[ports::PortStatus], profiles: &[DeviceProfil
     app.update(|st| st.midi.ports = ports);
 }
 
-fn handle_input(app: &App, d: &mut Device, bytes: &[u8]) {
+fn handle_input(app: &Arc<App>, d: &mut Device, bytes: &[u8]) {
     let Some(input) = msg::parse(bytes) else {
         return;
     };
@@ -318,11 +323,18 @@ fn handle_input(app: &App, d: &mut Device, bytes: &[u8]) {
                 Some("grandMA3 version without verified profile: MIDI is read-only".into());
         }
     });
+    // Many controllers light their own LED on press or release (and hardware toggles keep their
+    // own state), so the LED may no longer show what Boothmate sent last. Send the feedback
+    // again now and once more after the controller is done with the press.
+    d.sent.remove(&name);
+    d.resend.insert(name.clone(), now + RESEND);
     d.last_input.insert(name, now);
     crate::log::debug(&format!("midi: {} {:?} -> {actions:?}", d.id, input));
     if !read_only {
         let delay = match actions.first() {
-            Some(mapping::Action::Key { .. }) => Some(crate::plugin::KEY_REFRESH),
+            Some(mapping::Action::Key { .. } | mapping::Action::Tap { .. }) => {
+                Some(crate::plugin::KEY_REFRESH)
+            }
             Some(_) => Some(crate::plugin::FADER_REFRESH),
             None => None,
         };
@@ -350,6 +362,16 @@ fn send_feedback(
     let st = app.state.lock().unwrap().clone();
     let mut shown: BTreeMap<String, BTreeMap<String, Fb>> = BTreeMap::new();
     for (port, d) in devices.iter_mut() {
+        let due: Vec<String> = d
+            .resend
+            .iter()
+            .filter(|(_, t)| **t <= now)
+            .map(|(k, _)| k.clone())
+            .collect();
+        for k in due {
+            d.resend.remove(&k);
+            d.sent.remove(&k);
+        }
         let list = mapping::device_feedback(&st, &d.id, d.profile.as_ref());
         let entry = shown.entry(d.id.clone()).or_default();
         for (c, fb) in list {

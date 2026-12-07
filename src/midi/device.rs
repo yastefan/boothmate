@@ -127,6 +127,10 @@ struct Group {
     advance: Advance,
     #[serde(default)]
     feedback: FeedbackKind,
+    /// Feedback on another channel than the input.
+    feedback_channel: Option<u8>,
+    /// Feedback on other note/CC numbers: number of the first control (advances like `number`).
+    feedback_number: Option<u8>,
     // led
     led_on: Option<u16>,
     led_dim: Option<u16>,
@@ -209,9 +213,16 @@ pub struct Control {
     pub touch: Option<Addr>,
     /// Display: name of the control whose executor it shows.
     pub shows: Option<String>,
+    /// Where LED and value feedback goes when not to `addr` (see [`Control::out_addr`]).
+    pub out: Option<Addr>,
 }
 
 impl Control {
+    /// Address for LED and motor feedback: `out` if set, else the input address.
+    pub fn out_addr(&self) -> Option<Addr> {
+        self.out.or(self.addr)
+    }
+
     /// A control learned from a device without a profile. Feedback mirrors the input.
     pub fn generic(name: String, kind: Kind, addr: Addr, relative: Relative) -> Self {
         let feedback = match kind {
@@ -231,6 +242,7 @@ impl Control {
             relative,
             touch: None,
             shows: None,
+            out: None,
         }
     }
 }
@@ -379,10 +391,24 @@ fn expand(g: &Group, i: u8) -> Result<Control, String> {
         channel: 1,
         number: n.wrapping_add(i),
     });
+    let out = addr
+        .filter(|_| g.feedback_channel.is_some() || g.feedback_number.is_some())
+        .map(|a| Addr {
+            ty: a.ty,
+            channel: match g.advance {
+                Advance::Channel => g.feedback_channel.map_or(a.channel, |c| c + i),
+                Advance::Number => g.feedback_channel.unwrap_or(a.channel),
+            },
+            number: match g.advance {
+                Advance::Number => g.feedback_number.map_or(a.number, |n| n.wrapping_add(i)),
+                Advance::Channel => g.feedback_number.unwrap_or(a.number),
+            },
+        });
     Ok(Control {
         name,
         kind: g.kind,
         addr,
+        out,
         feedback,
         relative: g.relative,
         touch,
@@ -483,6 +509,38 @@ mod tests {
         assert_eq!(p.touched(&f.touch.unwrap()).unwrap().name, "Fader 3");
         let e = p.control("Encoder 2").unwrap();
         assert!(matches!(e.feedback, Feedback::Ring { addr, .. } if addr.number == 49));
+    }
+
+    #[test]
+    fn profile_feedback_address() {
+        let p = DeviceProfile::parse(
+            "x",
+            r#"
+            name = "Toggle box"
+            [[controls]]
+            name = "Button {i}"
+            kind = "button"
+            type = "note"
+            channel = 11
+            number = 8
+            count = 16
+            feedback = "led"
+            feedback_channel = 1
+            feedback_number = 0
+            led_on = 1
+            "#,
+        )
+        .unwrap();
+        let b = p.control("Button 3").unwrap();
+        assert_eq!(b.addr.unwrap().channel, 11);
+        assert_eq!(b.addr.unwrap().number, 10);
+        let out = b.out_addr().unwrap();
+        assert_eq!((out.channel, out.number), (1, 2));
+        // Without feedback_* the input address is the feedback address.
+        let t = DeviceProfile::test();
+        let b = t.control("Button 2").unwrap();
+        assert_eq!(b.out, None);
+        assert_eq!(b.out_addr(), b.addr);
     }
 
     #[test]

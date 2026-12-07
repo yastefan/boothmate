@@ -31,6 +31,80 @@ pub struct Mapping {
     /// Buttons: LED on/dim values from the controller's colour table (by executor colour).
     #[serde(default, skip_serializing_if = "is_false")]
     pub color_led: bool,
+    /// Buttons: how presses become executor key presses.
+    #[serde(default, skip_serializing_if = "ButtonMode::is_default")]
+    pub mode: ButtonMode,
+    /// Feedback to another address than the input (only the parts that differ).
+    #[serde(default, skip_serializing_if = "FeedbackAddr::is_empty")]
+    pub feedback: FeedbackAddr,
+}
+
+/// How a button's messages become key presses in grandMA3.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ButtonMode {
+    /// Press and release as the controller sends them (on = pressed, off = released).
+    #[default]
+    Momentary,
+    /// Hardware toggle (latching button): every message, on or off, is one full key press.
+    Latch,
+    /// Only "on" counts and becomes one full key press; "off" is ignored.
+    Trigger,
+}
+
+impl ButtonMode {
+    pub fn is_default(&self) -> bool {
+        *self == ButtonMode::default()
+    }
+}
+
+/// Where feedback goes when the controller expects it somewhere else than the input. Unset
+/// parts keep the control's own address.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedbackAddr {
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub ty: Option<MsgType>,
+    /// 1-16.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u8>,
+    /// Note or controller number, 0-127.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u8>,
+}
+
+impl FeedbackAddr {
+    pub fn is_empty(&self) -> bool {
+        *self == FeedbackAddr::default()
+    }
+
+    fn merge(&self, base: Addr) -> Addr {
+        Addr {
+            ty: self.ty.unwrap_or(base.ty),
+            channel: self.channel.map_or(base.channel, |c| c.clamp(1, 16)),
+            number: self.number.map_or(base.number, |n| n.min(127)),
+        }
+    }
+
+    /// The control with its feedback sent here. An encoder's LED ring moves; an encoder without
+    /// one gets a 0-127 value ring at this address.
+    pub fn apply(&self, c: &mut Control) {
+        if self.is_empty() {
+            return;
+        }
+        match &mut c.feedback {
+            Feedback::Ring { addr, .. } => *addr = self.merge(*addr),
+            Feedback::None if c.kind == Kind::Encoder => {
+                if let Some(a) = c.addr {
+                    c.feedback = Feedback::Ring {
+                        addr: self.merge(a),
+                        min: 0,
+                        max: 127,
+                    };
+                }
+            }
+            _ => c.out = c.out_addr().map(|a| self.merge(a)),
+        }
+    }
 }
 
 /// One entry of a controller's colour table: the MIDI values that show this colour.
@@ -274,9 +348,26 @@ pub struct MidiState {
 /// What a control does in grandMA3.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
-    Key { page: u32, exec: u32, pressed: bool },
-    Fader { page: u32, exec: u32, value: f32 },
-    Encoder { page: u32, exec: u32, delta: f32 },
+    Key {
+        page: u32,
+        exec: u32,
+        pressed: bool,
+    },
+    /// A full key press: press, then release shortly after.
+    Tap {
+        page: u32,
+        exec: u32,
+    },
+    Fader {
+        page: u32,
+        exec: u32,
+        value: f32,
+    },
+    Encoder {
+        page: u32,
+        exec: u32,
+        delta: f32,
+    },
 }
 
 /// The control an input belongs to: from the profile, an existing mapping, or a new generic one.
@@ -333,14 +424,22 @@ pub fn on_input(
             let page = m.page.unwrap_or(current);
             let max = input.addr.max_value();
             Some(match m.kind {
-                Kind::Button => Action::Key {
-                    page,
-                    exec: m.exec,
-                    pressed: match input.addr.ty {
+                Kind::Button => {
+                    let pressed = match input.addr.ty {
                         MsgType::Note => input.value > 0,
                         _ => input.value * 2 > max,
-                    },
-                },
+                    };
+                    match m.mode {
+                        ButtonMode::Momentary => Action::Key {
+                            page,
+                            exec: m.exec,
+                            pressed,
+                        },
+                        ButtonMode::Latch => Action::Tap { page, exec: m.exec },
+                        ButtonMode::Trigger if pressed => Action::Tap { page, exec: m.exec },
+                        ButtonMode::Trigger => return None,
+                    }
+                }
                 Kind::Fader => {
                     let value = input.value as f32 * 100.0 / max as f32;
                     if m.pickup && !pick_up(st, m, value) {
@@ -472,12 +571,12 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
         .ok_or("move a control on the MIDI controller first")?;
     let follow = learn.follow;
     // Learning the same control again keeps its LED values and pick-up setting.
-    let (led, pickup, color_led) = st
+    let (led, pickup, color_led, mode, feedback) = st
         .midi
         .mappings
         .iter()
         .find(|m| m.device == c.device && m.control == c.control)
-        .map(|m| (m.led, m.pickup, m.color_led))
+        .map(|m| (m.led, m.pickup, m.color_led, m.mode, m.feedback))
         .unwrap_or_default();
     let mapping = Mapping {
         device: c.device,
@@ -494,6 +593,8 @@ pub fn assign(st: &mut State, exec: u32) -> Result<(), String> {
         led,
         pickup,
         color_led,
+        mode,
+        feedback,
     };
     if let Some(learn) = st.midi.learn.as_mut() {
         learn.done = Some(format!("{} -> {}", mapping.control, target_name(&mapping)));
@@ -517,7 +618,7 @@ pub fn apply_local(st: &mut State, action: &Action) -> bool {
             exec,
             Box::new(move |v: f32| (v + delta).clamp(0.0, 100.0)),
         ),
-        Action::Key { .. } => return false,
+        Action::Key { .. } | Action::Tap { .. } => return false,
     };
     if st.page != Some(page) {
         return false;
@@ -652,6 +753,7 @@ pub fn device_feedback(
             let fb = m.map(|m| feedback(st, m)).unwrap_or_default();
             let mut c = c.clone();
             if let Some(m) = m {
+                m.feedback.apply(&mut c);
                 m.led.apply(&mut c);
                 if m.color_led {
                     apply_color_led(table, &fb, &mut c);
@@ -665,6 +767,7 @@ pub fn device_feedback(
             continue;
         }
         let mut c = m.control();
+        m.feedback.apply(&mut c);
         m.led.apply(&mut c);
         let fb = feedback(st, m);
         if m.color_led {
@@ -682,7 +785,7 @@ pub fn encode(profile: Option<&DeviceProfile>, c: &Control, fb: &Fb) -> Vec<Vec<
         let v = (v.clamp(0.0, 100.0) / 100.0) * (max - min) as f32;
         min + v.round() as u16
     };
-    match (&c.feedback, c.addr) {
+    match (&c.feedback, c.out_addr()) {
         (Feedback::Led { on, dim, off }, Some(a)) => {
             let v = match fb.level {
                 Level::On => *on,
@@ -952,6 +1055,8 @@ mod tests {
             led: LedValues::default(),
             pickup: false,
             color_led: false,
+            mode: ButtonMode::default(),
+            feedback: FeedbackAddr::default(),
         };
         let mut st = st;
         st.midi.mappings.push(m.clone());
@@ -990,6 +1095,8 @@ mod tests {
             },
             pickup: false,
             color_led: true,
+            mode: ButtonMode::default(),
+            feedback: FeedbackAddr::default(),
         });
         let msgs = |st: &State| {
             let (c, fb) = device_feedback(st, "Some Pad", None).remove(0);
@@ -1046,6 +1153,8 @@ mod tests {
             led: LedValues::default(),
             pickup: false,
             color_led: false,
+            mode: ButtonMode::default(),
+            feedback: FeedbackAddr::default(),
         };
         let fb = feedback(&st, &m);
         assert_eq!(fb.level, Level::Dim);
@@ -1179,6 +1288,8 @@ mod tests {
             led: LedValues::default(),
             pickup: true,
             color_led: false,
+            mode: ButtonMode::default(),
+            feedback: FeedbackAddr::default(),
         });
         let p = DeviceProfile::test();
         let c = resolve(&st, "test", Some(&p), &cc(0));
@@ -1267,6 +1378,8 @@ mod tests {
             led: LedValues::default(),
             pickup: false,
             color_led: false,
+            mode: ButtonMode::default(),
+            feedback: FeedbackAddr::default(),
         };
         assert_eq!(feedback(&st, &m(101)).level, Level::Dim);
         assert_eq!(
@@ -1342,5 +1455,137 @@ mod tests {
             vec![vec![0xb0, 48, 38]]
         );
         assert!(is_motorised(f) && is_motorised(ring));
+    }
+    fn button(midi: Addr, mode: ButtonMode, feedback: FeedbackAddr) -> Mapping {
+        Mapping {
+            device: "Some Pad".into(),
+            control: midi.to_string(),
+            kind: Kind::Button,
+            midi,
+            relative: Relative::default(),
+            exec: 201,
+            page: None,
+            led: LedValues::default(),
+            pickup: false,
+            color_led: false,
+            mode,
+            feedback,
+        }
+    }
+
+    fn press(st: &mut State, m: &Mapping, value: u16) -> Vec<Action> {
+        let c = resolve(st, &m.device, None, &m.midi);
+        on_input(
+            st,
+            &m.device,
+            &c,
+            true,
+            Input {
+                addr: m.midi,
+                value,
+            },
+            1.0,
+        )
+    }
+
+    #[test]
+    fn button_modes() {
+        let tap = vec![Action::Tap { page: 1, exec: 201 }];
+        let mut st = state();
+        let m = button(note(8), ButtonMode::Latch, FeedbackAddr::default());
+        st.midi.mappings.push(m.clone());
+        // A hardware toggle sends on, then off: both are full presses.
+        assert_eq!(press(&mut st, &m, 127), tap);
+        assert_eq!(press(&mut st, &m, 0), tap);
+
+        st.midi.mappings[0].mode = ButtonMode::Trigger;
+        assert_eq!(press(&mut st, &m, 127), tap);
+        assert!(press(&mut st, &m, 0).is_empty());
+
+        st.midi.mappings[0].mode = ButtonMode::Momentary;
+        assert_eq!(
+            press(&mut st, &m, 0),
+            vec![Action::Key {
+                page: 1,
+                exec: 201,
+                pressed: false
+            }]
+        );
+    }
+
+    #[test]
+    fn mode_and_feedback_parse_and_stay_out_of_plain_mappings() {
+        let m = button(note(8), ButtonMode::default(), FeedbackAddr::default());
+        let text = toml::to_string(&m).unwrap();
+        assert!(
+            !text.contains("mode") && !text.contains("feedback"),
+            "{text}"
+        );
+        let m: Mapping = toml::from_str(
+            r#"
+            device = "X"
+            control = "Note 8 ch 11"
+            kind = "button"
+            exec = 201
+            mode = "latch"
+            midi = { type = "note", channel = 11, number = 8 }
+            feedback = { channel = 1, number = 0 }
+            "#,
+        )
+        .unwrap();
+        assert_eq!(m.mode, ButtonMode::Latch);
+        assert_eq!(
+            m.feedback,
+            FeedbackAddr {
+                ty: None,
+                channel: Some(1),
+                number: Some(0)
+            }
+        );
+    }
+
+    #[test]
+    fn feedback_goes_to_another_address() {
+        let mut st = state();
+        let fb = FeedbackAddr {
+            ty: Some(MsgType::Cc),
+            channel: Some(2),
+            number: None,
+        };
+        let mut m = button(note(8), ButtonMode::Latch, fb);
+        m.led = LedValues {
+            on: Some(1),
+            dim: Some(0),
+            off: Some(0),
+        };
+        st.midi.mappings.push(m);
+        let (c, f) = device_feedback(&st, "Some Pad", None).remove(0);
+        // Input stays on note 8 ch 1; feedback is CC 8 on channel 2.
+        assert_eq!(c.addr, Some(note(8)));
+        assert_eq!(encode(None, &c, &f), vec![vec![0xb1, 8, 0]]);
+        st.sequences.get_mut(&1).unwrap().playback = Playback::On;
+        let (c, f) = device_feedback(&st, "Some Pad", None).remove(0);
+        assert_eq!(encode(None, &c, &f), vec![vec![0xb1, 8, 1]]);
+    }
+
+    #[test]
+    fn encoder_feedback_address_adds_a_ring() {
+        let mut st = state();
+        st.midi.mappings.push(Mapping {
+            kind: Kind::Encoder,
+            ..button(
+                cc(20),
+                ButtonMode::default(),
+                FeedbackAddr {
+                    ty: None,
+                    channel: Some(5),
+                    number: None,
+                },
+            )
+        });
+        let (c, f) = device_feedback(&st, "Some Pad", None).remove(0);
+        assert!(is_motorised(&c));
+        // Executor 201 has fader 100 %.
+        assert_eq!(encode(None, &c, &f), vec![vec![0xb4, 20, 127]]);
     }
 }
