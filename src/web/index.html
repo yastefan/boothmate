@@ -257,12 +257,98 @@
   .lv-health .dot { width: 12px; height: 12px; }
   .lv-health .msg { margin-left: auto; font-weight: 600; }
   @media (max-width: 700px) { header { position: static; } }
-  button.switch { min-height: 32px; padding: 0 14px; }
-  button.switch.on { background: #1d3a2a; border-color: #2f6b47; color: #9ff0bf; }
   .checks { display: flex; flex-direction: column; gap: 6px; }
   .checks div { display: flex; gap: 10px; align-items: baseline; }
   .checks b { font-weight: 600; min-width: 290px; }
   .lv-empty { color: var(--muted); font-size: 18px; padding: 40px 0; text-align: center; }
+  /* One set of controls everywhere: same height, border and radius; on/off is always a switch. */
+  button, select, input:not([type]), input[type=number] { min-height: 30px; background: #1f232b; border: 1px solid #343a45; border-radius: 6px; color: var(--text); font: inherit; }
+  button { padding: 0 12px; }
+  select { padding: 0 6px; }
+  input:not([type]), input[type=number] { padding: 0 8px; }
+  td select, td input[type=number] { min-height: 28px; }
+  button.switch { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; min-height: 30px; min-width: 0; }
+  button.switch::after, input.sw { content: ""; flex: none; width: 36px; height: 20px; border-radius: 10px; background: #3a414d radial-gradient(circle 8px at 10px 50%, #c9ced6 97%, transparent 100%); transition: background .12s; }
+  button.switch.on, button.switch.on:hover { background: none; color: var(--text); }
+  button.switch.on::after, input.sw:checked { background: var(--accent) radial-gradient(circle 8px at 26px 50%, #fff 97%, transparent 100%); }
+  button.switch:hover::after, input.sw:hover { box-shadow: 0 0 0 1px var(--accent); }
+  button.switch:disabled::after, input.sw:disabled { opacity: .4; }
+  input.sw { appearance: none; -webkit-appearance: none; margin: 0; cursor: pointer; border: 0; }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid #343a45; border-radius: 6px; background: #1f232b; }
+  .seg button { min-height: 24px; border: 0; background: transparent; color: var(--muted); padding: 0 10px; font-size: 13px; border-radius: 4px; }
+  .seg button.on { background: #343c4a; color: #fff; }
+  .info { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1px solid #4a5260; color: var(--muted); font: italic 600 10px/1 Georgia, serif; cursor: help; }
+  .info[title=""] { visibility: hidden; }
+  .setlist { display: flex; flex-direction: column; }
+  .setlist .it { display: flex; align-items: center; gap: 10px; min-height: 42px; border-bottom: 1px solid #23272f; }
+  .setlist .it:last-child { border-bottom: 0; }
+  .setlist .lbl { flex: 1; min-width: 0; }
+  /* MIDI & Mapping: controller tree on the left, executors and the picked part on the right. */
+  .mapgrid { display: grid; grid-template-columns: minmax(250px, 290px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 900px) { .mapgrid { grid-template-columns: minmax(0, 1fr); } }
+  .mnav { position: sticky; top: 76px; padding: 12px 10px; }
+  .mnav .navhead { margin: 0 6px 8px; }
+  .mnav h2, .mnav h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 0; }
+  .navsec { border-top: 1px solid var(--line); margin-top: 12px; padding: 12px 6px 0; }
+  .navsec h3 { margin-bottom: 2px; }
+  .navsec .presets { margin-top: 8px; }
+  .mnav .note { margin: 0 6px 8px; }
+  .tree { display: flex; flex-direction: column; gap: 1px; }
+  .node { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 6px; cursor: pointer; min-width: 0; }
+  .node:hover { background: #1d2129; }
+  .node.sel { background: #262c37; }
+  .node .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .node .cnt { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; display: flex; gap: 2px; align-items: center; }
+  .node.l1 .nm { font-weight: 600; }
+  .node.l1.off .nm { color: var(--muted); font-weight: 500; }
+  .node.l2 { padding-left: 42px; color: #c6ccd5; position: relative; min-height: 30px; }
+  .node.l2::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; border-left: 2px solid #2f3846; }
+  .node.l2.empty { color: var(--muted); font-size: 12px; cursor: default; }
+  .node.all { color: #c6ccd5; }
+  .chev { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 6px; background: #262c37; color: #dfe5ee; font-size: 12px; border: 0; padding: 0; min-height: 0; transition: transform .1s; }
+  .chev:hover { background: #303846; }
+  .closed > .chev, .closed .chev.k { transform: rotate(-90deg); }
+  .mini { width: 10px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid #0006; }
+  .crumbs { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .crumbs a { color: var(--muted); cursor: pointer; text-decoration: none; }
+  .crumbs a:hover { color: var(--text); }
+  .crumbs b { font-weight: 600; }
+  .crumbs .s { color: #4a515c; }
+  .ledgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .led { display: flex; align-items: center; gap: 6px; background: #1c2027; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .led input[type=color] { width: 28px; height: 28px; padding: 0; border: 1px solid #0006; border-radius: 5px; background: none; flex: none; }
+  .led .na { width: 28px; height: 28px; border-radius: 5px; flex: none; border: 1px dashed #5b6470; display: grid; place-items: center; color: var(--muted); font-size: 11px; }
+  .led label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+  .led input[type=number] { width: 3.6em; min-height: 28px; padding: 0 6px; }
+  .led button { margin-left: auto; min-height: 28px; padding: 0 8px; color: var(--muted); }
+  /* Executor tiles keep their size, whatever is mapped: B / F / E badges instead of control names. */
+  .bgrid .tile { height: 106px; min-height: 0; position: relative; }
+  .bgrid .tile.row1 { height: 80px; min-height: 0; }
+  .tile .cue { display: flex; gap: 6px; align-items: center; }
+  .tile .cue span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .badges { display: flex; gap: 3px; margin-left: auto; flex: none; }
+  .bdg { width: 17px; height: 17px; border-radius: 4px; background: #22324d; color: #bcd4ff; font: 700 10px/17px system-ui, sans-serif; text-align: center; }
+  .bdg.dim { background: var(--line); color: var(--muted); }
+  .bdg.hot { background: var(--accent); color: #fff; }
+  .exec-bar .tile[data-exec]:not(.slot) { cursor: pointer; }
+  .tile.focus { box-shadow: 0 0 0 2px #f0b429; }
+  /* Mapping list as a tree: controller, then buttons / faders / encoders, then the controls. */
+  #maps tr.ghead td { background: #1f2530; padding-top: 9px; padding-bottom: 9px; }
+  #maps tr.ghead .gname b { font-size: 14px; }
+  #maps tr.ksub td { padding: 6px 8px; background: #191d24; color: #c6ccd5; }
+  #maps tr.ksub .kname { display: inline-flex; align-items: center; gap: 8px; margin-left: 18px; cursor: pointer; user-select: none; }
+  #maps tr.ksub .chev { width: 22px; height: 22px; }
+  #maps tr.mrow td:nth-child(2) { padding-left: 52px; position: relative; }
+  #maps tr.mrow td:nth-child(2)::before { content: ""; position: absolute; left: 30px; top: 0; bottom: 0; border-left: 2px solid #2f3846; }
+  #v-maps { overflow-x: auto; }
+  #maps .leds input[type=number] { width: 3.2em; }
+  #maps .fbaddr input[type=number] { width: 3.9em; }
+  #maps td { padding: 4px 6px; }
+  #maps td { white-space: nowrap; }
+  #maps .ename { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  #maps tr.focus td { background: #2e2814; }
+  #maps tr.focus td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+  #maps tr.focus.hot td { background: #33301c; }
   /* In-page dialogs: the Boothmate window (WKWebView via wry) shows no alert, confirm or prompt. */
   .askbg { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 100; }
   .askbg[hidden] { display: none; }
@@ -345,75 +431,73 @@
   </section>
 
   <section data-panel="mapping" class="stack">
-    <div class="card set">
-      <div class="cardhead">
-        <h2>MIDI settings</h2>
-        <div class="right"><button id="midi-on" class="switch" title="Off: no MIDI thread, no port scanning. Mappings stay.">MIDI</button></div>
-      </div>
-      <p class="muted note" id="midi-off-note"></p>
-      <div class="setcols" id="midi-settings">
-        <div class="setcol grow">
-          <h3>Controllers</h3>
-          <div id="ports" class="ctls"></div>
-          <h3 style="margin-top: 14px;">LED colours</h3>
-          <p class="muted small-l" style="margin-left: 0;">MIDI values that show a colour on the controller, for buttons set to "by colour" in the mapping list. The entry nearest to the executor colour is used; an empty dim keeps the mapping's dim value. "No appearance" is used for executors whose object has no appearance colour.</p>
-          <div class="prow"><label class="grp">Controller <select id="col-dev"></select></label><button id="col-add">Add colour</button><button id="col-none" title="LED values for executors whose object has no appearance colour">Add "no appearance"</button><button id="col-page" title="Adds every executor colour of the current page that is not in the table yet">Add colours from this page</button></div>
-          <table class="coltab"><tbody id="col-table"></tbody></table>
-          <h3 style="margin-top: 14px;">grandMA3 keys on this controller</h3>
-          <div class="prow" id="dk-row">
-            <label class="opt"><input type="checkbox" id="dk-on"> Takes part</label>
-            <label class="grp">While waiting <select id="dk-mode"><option value="blink">blink</option><option value="value">LED value</option></select></label>
-            <input type="number" min="0" max="127" id="dk-led" style="width: 4em;" title="MIDI value sent to every mapped button while a keyword waits (on RGB pads: the palette colour)" hidden>
+    <div class="mapgrid">
+      <aside class="card set mnav">
+        <div class="navhead"><h2>Controllers</h2></div>
+        <p class="muted note" id="midi-off-note"></p>
+        <div id="ports" class="tree"></div>
+        <div class="navsec">
+          <h3>Global</h3>
+          <div class="setlist">
+            <div class="it"><span class="lbl">MIDI</span><i class="info" title="Off: no MIDI thread, no port scanning. Mappings stay.">i</i><button id="midi-on" class="switch" aria-label="MIDI"></button></div>
+            <label class="it"><span class="lbl">Learn follows the page</span><i class="info" title="On: a new mapping follows the page shown in grandMA3. Off: it stays on the page shown now.">i</i><input type="checkbox" class="sw" id="follow" checked></label>
+            <label class="it"><span class="lbl">Show empty rows</span><i class="info" title="Executor rows without any executor on this page">i</i><input type="checkbox" class="sw" id="empty-rows" checked></label>
+            <div class="it"><span class="lbl">grandMA3 keys</span><i class="info" id="keys-note" title="">i</i><button id="keys-on" class="switch" aria-label="grandMA3 keys"></button></div>
           </div>
-          <p class="muted small-l" style="margin-left: 0;">For the controller picked above. Switch the feature itself on under "grandMA3 keys".</p>
         </div>
-        <div class="setcol">
-          <h3>Learn</h3>
-          <label class="opt"><input type="checkbox" id="follow" checked> New mappings follow the page</label>
-          <p class="muted small-l">Off: a new mapping stays on the page shown now.</p>
-          <h3>Executors</h3>
-          <label class="opt"><input type="checkbox" id="empty-rows" checked> Show empty rows</label>
-          <h3>grandMA3 keys</h3>
-          <button id="keys-on" class="switch" title="Press Store, Edit, Assign, Delete, Label, Update, Off, Goto or Select in grandMA3: the executor buttons blink, and the next button press picks that executor.">grandMA3 keys</button>
-          <p class="muted small-l" id="keys-note"></p>
-          <h3>Presets</h3>
+        <div class="navsec" id="midi-settings">
+          <h3>Presets <span class="muted" id="pre-for"></span></h3>
           <div class="presets">
-            <label>Controller <select id="pre-dev"></select></label>
-            <div class="prow"><select id="pre-file"></select><button id="pre-load" title="Adds the preset's mappings to this controller; a mapping of the same control is replaced">Load</button><button id="pre-del" title="Delete this preset file">Delete</button></div>
-            <div class="prow"><button id="pre-export" title="Download the preset file, to use it on another computer">Export</button><button id="pre-import" title="Add a preset file (.toml) exported from Boothmate">Import&hellip;</button><input type="file" id="pre-import-file" accept=".toml" hidden></div>
-            <label class="opt"><input type="checkbox" id="pre-replace"> Replace all mappings of this controller</label>
-            <div class="prow"><input id="pre-name" placeholder="Preset name"><button id="pre-save" title="Saves this controller's mappings (with LED values) to presets/">Save as preset</button></div>
+            <div class="prow"><select id="pre-file"></select><button id="pre-load" title="Adds the preset's mappings to the selected controller; a mapping of the same control is replaced">Load</button></div>
+            <label class="it"><span class="lbl">Replace all mappings</span><input type="checkbox" class="sw" id="pre-replace"></label>
+            <div class="prow"><input id="pre-name" placeholder="Preset name"><button id="pre-save" title="Saves the selected controller's mappings (with LED colours) to presets/">Save</button></div>
+            <div class="prow"><button id="pre-export" title="Download the preset file, to use it on another computer">Export</button><button id="pre-import" title="Add a preset file (.toml) exported from Boothmate">Import&hellip;</button><button id="pre-del" title="Delete this preset file">Delete</button><input type="file" id="pre-import-file" accept=".toml" hidden></div>
             <p id="pre-msg" class="muted small-l" style="margin-left: 0;"></p>
           </div>
         </div>
+      </aside>
+      <div class="stack">
+        <div class="card" id="map-area">
+          <div class="cardhead">
+            <h2 class="exec-title">Executors</h2>
+            <span class="muted" id="last-input"></span>
+            <div class="right"><button id="learn" class="big">Learn</button></div>
+          </div>
+          <p id="learn-hint" class="hint" hidden></p>
+          <p id="keys-hint" class="hint" hidden></p>
+          <div class="wing exec-bar"></div>
+        </div>
+        <div class="card" id="vc-box" hidden>
+          <div class="cardhead"><h2>Virtual controller</h2><i class="info" title="Works like a real controller: press Learn, move a control here, then click an executor. Buttons show the executor colour (bright = running), faders are motorised, drag the encoders up and down.">i</i></div>
+          <div class="tc" id="tc"></div>
+        </div>
+        <div class="card" id="detail">
+          <div class="cardhead"><div class="crumbs" id="crumbs"></div><span class="chips" id="dev-chips"></span><div class="right" id="detail-right"></div></div>
+          <div id="v-colors" hidden>
+            <div class="prow" style="margin-bottom: 10px;"><span class="muted" style="flex: 1;">MIDI values for buttons set to "by colour". The entry nearest to the executor colour is used; an empty dim keeps the mapping's dim value.</span><button id="col-add">Add colour</button><button id="col-none" title="LED values for executors whose object has no appearance colour">Add "no appearance"</button><button id="col-page" title="Adds every executor colour of the current page that is not in the table yet">From this page</button></div>
+            <div class="ledgrid" id="col-table"></div>
+          </div>
+          <div id="v-keys" hidden>
+            <div class="setlist" style="max-width: 560px;">
+              <label class="it"><span class="lbl">Takes part in grandMA3 keys</span><input type="checkbox" class="sw" id="dk-on"></label>
+              <div class="it"><span class="lbl">While a keyword waits</span><span class="seg" id="dk-mode"><button data-v="blink">blink</button><button data-v="value">LED value</button></span><input type="number" min="0" max="127" id="dk-led" style="width: 4.5em;" title="MIDI value sent to every mapped button while a keyword waits (on RGB pads: the palette colour)" hidden></div>
+            </div>
+            <p class="muted" id="dk-note" style="margin-bottom: 0;"></p>
+          </div>
+          <div id="v-maps">
+            <div class="bulk" id="bulk" hidden>
+              <b id="bulk-n"></b>
+              <span class="grp">Type <select id="bulk-kind"><option value="">change&hellip;</option><option>button</option><option>fader</option><option>encoder</option></select></span>
+              <span class="grp">Page <select id="bulk-page"></select></span>
+              <span class="grp" title="Faders only: pick up the grandMA3 value instead of jumping">Pick up <button id="bulk-pick-on">On</button><button id="bulk-pick-off">Off</button></span>
+              <span class="grp" title="Buttons only. Empty fields keep each mapping's value.">LED <span class="leds"><input type="number" min="0" max="127" placeholder="on" id="bulk-on"><input type="number" min="0" max="127" placeholder="dim" id="bulk-dim"><input type="number" min="0" max="127" placeholder="off" id="bulk-off"></span><button id="bulk-led">Set</button><button id="bulk-led-reset" title="Back to the controller's own LED values">Reset</button></span>
+              <span class="grp" title="Buttons only: LED values from the controller's colour table">By colour <button id="bulk-col-on">On</button><button id="bulk-col-off">Off</button></span>
+              <span class="right"><button id="bulk-del">Delete</button> <button id="bulk-none">Clear selection</button></span>
+            </div>
+            <table class="sortable"><thead id="maps-head"><tr><th class="selcol"><input type="checkbox" id="sel-all" title="Select all shown"></th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th title="Faders: no jump. The fader takes over once it reaches the value grandMA3 has.">Pick up</th><th title="MIDI values (0-127) for the button LED: on = running, dim = assigned but off, off = empty executor. Empty = the controller's default.">LED on / dim / off</th><th title="Where LED, motor fader or LED ring feedback goes, for controllers that expect it on another channel or note. Empty = same as the input.">Feedback to</th><th></th></tr></thead><tbody id="maps"></tbody></table>
+          </div>
+        </div>
       </div>
-    </div>
-    <div class="card" id="map-area">
-      <div class="cardhead">
-        <h2 class="exec-title">Executors</h2>
-        <span class="muted" id="last-input"></span>
-        <div class="right"><button id="learn" class="big">Learn</button></div>
-      </div>
-      <p id="learn-hint" class="hint" hidden></p>
-      <p id="keys-hint" class="hint" hidden></p>
-      <div class="wing exec-bar"></div>
-    </div>
-    <div class="card" id="vc-box" hidden>
-      <div class="cardhead"><h2>Virtual controller</h2><span class="muted">Works like a real controller: press Learn, move a control here, then click an executor. Buttons show the executor colour (bright = running), faders are motorised, drag the encoders up and down.</span></div>
-      <div class="tc" id="tc"></div>
-    </div>
-    <div class="card">
-      <div class="cardhead"><h2 id="maps-title">Mappings</h2><span class="muted">Click a column to sort. The control moved last is highlighted.</span></div>
-      <div class="bulk" id="bulk" hidden>
-        <b id="bulk-n"></b>
-        <span class="grp">Type <select id="bulk-kind"><option value="">change&hellip;</option><option>button</option><option>fader</option><option>encoder</option></select></span>
-        <span class="grp">Page <select id="bulk-page"></select></span>
-        <span class="grp" title="Faders only: pick up the grandMA3 value instead of jumping">Pick up <button id="bulk-pick-on">On</button><button id="bulk-pick-off">Off</button></span>
-        <span class="grp" title="Buttons only. Empty fields keep each mapping's value.">LED <span class="leds"><input type="number" min="0" max="127" placeholder="on" id="bulk-on"><input type="number" min="0" max="127" placeholder="dim" id="bulk-dim"><input type="number" min="0" max="127" placeholder="off" id="bulk-off"></span><button id="bulk-led">Set</button><button id="bulk-led-reset" title="Back to the controller's own LED values">Reset</button></span>
-        <span class="grp" title="Buttons only: LED values from the controller's colour table">By colour <button id="bulk-col-on">On</button><button id="bulk-col-off">Off</button></span>
-        <span class="right"><button id="bulk-del">Delete</button> <button id="bulk-none">Clear selection</button></span>
-      </div>
-      <table class="sortable"><thead id="maps-head"><tr><th class="selcol"><input type="checkbox" id="sel-all" title="Select all"></th><th data-sort="control">Control</th><th data-sort="kind">Type</th><th data-sort="exec">Executor</th><th data-sort="page">Page</th><th title="Faders: no jump. The fader takes over once it reaches the value grandMA3 has.">Pick up</th><th title="MIDI values (0-127) for the button LED: on = running, dim = assigned but off, off = empty executor. Empty = the controller's default.">LED on / dim / off</th><th title="Where LED, motor fader or LED ring feedback goes, for controllers that expect it on another channel or note. Empty = same as the input.">Feedback to</th><th></th></tr></thead><tbody id="maps"></tbody></table>
     </div>
   </section>
 
@@ -498,15 +582,22 @@ function tile({ top, right, name, cue, color, seq, value, exec, maps, row }) {
   if (row) cls.push("row" + row);
   if (seq) { if (seq.playback === "on") cls.push("on"); if (seq.playback === "paused") cls.push("paused"); if (seq.pressed) cls.push("pressed"); }
   if (exec != null && picking()) cls.push("pick");
+  if (exec != null && exec === focusExec) cls.push("focus");
   const li = last && last.midi.last_input;
-  const chips = (maps || []).map(m => `<span class="chip${li && li.device === m.device && li.control === m.control ? " hot" : m.page == null ? "" : " dim"}" title="${esc(m.device)}">${esc(m.control)}</span>`).join("");
+  // One badge per kind of mapped control (B / F / E), so the tile keeps its size; the names are in the tooltip.
+  const badges = kinds.map(k => {
+    const list = (maps || []).filter(m => m.kind === k);
+    if (!list.length) return "";
+    const hot = li && list.some(m => li.device === m.device && li.control === m.control);
+    const tip = list.map(m => `${last ? deviceName(last, m.device) : m.device}: ${m.control}${m.page == null ? "" : ` (page ${m.page})`}`).join("\n");
+    return `<span class="bdg${hot ? " hot" : list.every(m => m.page != null) ? " dim" : ""}" title="${esc(tip)}">${k[0].toUpperCase()}</span>`;
+  }).join("");
   return `<div class="${cls.join(" ")}"${exec != null ? ` data-exec="${exec}"` : ""}>
     <div class="swatch" style="${color ? `background:${esc(color)}` : ""}"></div>
     <div class="body">
       <div class="top"><span>${esc(top)}</span><span>${esc(right)}</span></div>
       <div class="name">${esc(name) || "&nbsp;"}</div>
-      <div class="cue">${esc(cue)}</div>
-      ${chips ? `<div class="maps">${chips}</div>` : ""}
+      <div class="cue"><span>${esc(cue)}</span>${badges ? `<span class="badges">${badges}</span>` : ""}</div>
       ${row === 1 ? "" : row >= 3 ? knob(value) : fader(value)}
     </div></div>`;
 }
@@ -608,7 +699,7 @@ function renderCdj(st) {
   $("cdj-rec").classList.toggle("active", !!c.recording);
   const tc = st.timecode;
   $("tc-on").classList.toggle("on", tc.on);
-  $("tc-on").textContent = tc.on ? "Timecode: on" : "Timecode: off";
+
   $("tc-info").textContent = !tc.on ? "Experimental: CDJ playhead as Art-Net timecode to grandMA3"
     : tc.error ? tc.error
     : tc.streams.length ? `to ${tc.target}: ` + tc.streams.map(x => `stream ${x.id} (player ${x.player}) ${x.tc}${x.estimated ? " ~" : ""}`).join(" · ")
@@ -771,12 +862,13 @@ function renderMidi(st) {
   const li0 = m.last_input, isHot = x => li0 && x.device === li0.device && x.control === li0.control;
   const keys = new Set(m.mappings.map(mapKey));
   for (const k of [...selected]) if (!keys.has(k)) selected.delete(k);
-  const rows = sortedMappings(st);
-  // Grouped by controller; a group can be folded (kept per browser).
+  const rows = sortedMappings(st).filter(([x]) => inNav(x));
+  // Grouped by controller, then by kind; both levels can be folded (kept per browser).
   const groups = new Map();
   for (const r of rows) { const g = groups.get(r[0].device) || []; g.push(r); groups.set(r[0].device, g); }
   const devs = [...groups.keys()].sort((a, b) => natural.compare(deviceName(st, a), deviceName(st, b)));
   shownOrder = [];
+  const isFocus = x => focusExec != null && x.exec === focusExec && (x.page == null || x.page === st.page);
   const execName = x => { const e = (x.page == null || x.page === st.page) && st.executors.find(e => e.no === x.exec); if (!e) return ""; const s = e.class === "Sequence" && st.sequences[e.obj]; return (s && s.name) || e.name || ""; };
   const html = devs.map(dev => {
     const list = groups.get(dev), closed = collapsed.has(dev);
@@ -785,19 +877,21 @@ function renderMidi(st) {
     const hot = list.find(([x]) => isHot(x));
     const nsel = list.filter(([x]) => selected.has(mapKey(x))).length;
     const head = `<tr class="ghead${closed ? " closed" : ""}"><td class="selcol"><input type="checkbox" data-gsel="${esc(dev)}"${nsel && nsel === list.length ? " checked" : ""}${nsel && nsel < list.length ? " data-ind=\"1\"" : ""} title="Select all of this controller"></td>
-      <td colspan="8"><span class="gname" data-fold="${esc(dev)}"><span class="tw">\u25BE</span><b>${esc(deviceName(st, dev))}</b></span><span class="chips">${chips}</span>${closed && hot ? `<span class="ghot">${esc(hot[0].control)} = ${li0.value}</span>` : ""}</td></tr>`;
+      <td colspan="8"><span class="gname" data-fold="${esc(dev)}"><button class="chev" title="Fold or unfold">▾</button><b>${esc(deviceName(st, dev))}</b></span><span class="chips">${chips}</span>${closed && hot ? `<span class="ghot">${esc(hot[0].control)} = ${li0.value}</span>` : ""}</td></tr>`;
     if (closed) return head;
     // Within a controller: buttons, then faders, then encoders, each in the chosen sort order.
     const byKind = [...list].sort((a, b) => (KIND_RANK[a[0].kind] ?? 9) - (KIND_RANK[b[0].kind] ?? 9));
     let prevKind = null;
     return head + byKind.map(([x, i]) => {
-      shownOrder.push(mapKey(x));
-      const sub = x.kind !== prevKind ? `<tr class="ksub"><td></td><td colspan="8">${KIND_TITLE[x.kind] || x.kind}</td></tr>` : "";
+      const kkey = dev + "\u0001" + x.kind, kclosed = collapsed.has(kkey);
+      const sub = x.kind !== prevKind ? `<tr class="ksub${kclosed ? " closed" : ""}"><td></td><td colspan="8"><span class="kname" data-fold="${esc(kkey)}"><button class="chev k" title="Fold or unfold">▾</button>${KIND_TITLE[x.kind] || x.kind}<span class="chip dim">${count(x.kind)}</span></span></td></tr>` : "";
       prevKind = x.kind;
+      if (kclosed) return sub;
+      shownOrder.push(mapKey(x));
       const on = selected.has(mapKey(x));
-      const cls = [isHot(x) && "hot", on && "sel"].filter(Boolean).join(" ");
+      const cls = ["mrow", isHot(x) && "hot", on && "sel", isFocus(x) && "focus"].filter(Boolean).join(" ");
       const en = execName(x);
-      return sub + `<tr${cls ? ` class="${cls}"` : ""}>
+      return sub + `<tr class="${cls}">
     <td class="selcol"><input type="checkbox" data-sel="${esc(mapKey(x))}"${on ? " checked" : ""}></td>
     <td>${esc(x.control)}${isHot(x) ? `<span class="hotval" title="Last MIDI value (0-127)">${li0.value}</span>` : ""}</td>
     <td><select data-i="${i}" data-f="kind">${kinds.map(k => `<option${k === x.kind ? " selected" : ""}>${k}</option>`).join("")}</select>
@@ -805,15 +899,16 @@ function renderMidi(st) {
       ${x.kind === "encoder" ? `<select data-i="${i}" data-f="relative">${rels.map(k => `<option${k === (x.relative || "signed-bit") ? " selected" : ""}>${k}</option>`).join("")}</select>` : ""}</td>
     <td>${x.exec}${en ? `<span class="ename">${esc(en)}</span>` : ""}</td>
     <td><select data-i="${i}" data-f="page"><option value="follow"${x.page == null ? " selected" : ""}>follow</option>${x.page != null ? `<option selected>${x.page}</option>` : ""}${st.page != null && st.page !== x.page ? `<option>${st.page}</option>` : ""}</select></td>
-    <td>${x.kind === "fader" ? `<label class="opt"><input type="checkbox" data-i="${i}" data-f="pickup"${x.pickup ? " checked" : ""}></label>${pickWait(st, x)}` : ""}</td>
-    <td>${x.kind === "button" ? `<div class="leds">${["on", "dim", "off"].map(k => `<input type="number" min="0" max="127" placeholder="${k}" title="LED ${k}" data-i="${i}" data-f="led" data-k="${k}" value="${x.led && x.led[k] != null ? x.led[k] : ""}">`).join("")}<label class="opt" title="On and dim from the controller's colour table (MIDI settings, LED colours), by executor colour"><input type="checkbox" data-i="${i}" data-f="color_led"${x.color_led ? " checked" : ""}> by colour</label></div>` : ""}</td>
+    <td>${x.kind === "fader" ? `<input type="checkbox" class="sw" title="Pick up" data-i="${i}" data-f="pickup"${x.pickup ? " checked" : ""}>${pickWait(st, x)}` : ""}</td>
+    <td>${x.kind === "button" ? `<div class="leds">${["on", "dim", "off"].map(k => `<input type="number" min="0" max="127" placeholder="${k}" title="LED ${k}" data-i="${i}" data-f="led" data-k="${k}" value="${x.led && x.led[k] != null ? x.led[k] : ""}">`).join("")}<label class="opt" title="On and dim from the controller's LED colours, by executor colour"><input type="checkbox" class="sw" data-i="${i}" data-f="color_led"${x.color_led ? " checked" : ""}> by colour</label></div>` : ""}</td>
     <td>${x.kind !== "display" ? fbAddr(x, i) : ""}</td>
     <td><button data-del="${i}">Delete</button></td></tr>`;
     }).join("");
   }).join("");
-  setHtml($("maps"), html || `<tr><td colspan="9" class="muted">No mappings yet. Press Learn.</td></tr>`);
+  const none = m.mappings.length ? "No mappings here." : "No mappings yet. Press Learn.";
+  setHtml($("maps"), html || `<tr><td colspan="9" class="muted">${none}</td></tr>`);
   $("maps").querySelectorAll("[data-ind]").forEach(b => { b.indeterminate = true; });
-  $("maps-title").textContent = `Mappings (${m.mappings.length})`;
+  renderDetail(st, rows.length);
   renderBulk(st);
 
   const fb = m.feedback.test || {};
@@ -933,6 +1028,22 @@ $("maps-head").onclick = e => {
   if (last) render(last);
 };
 
+// Controller tree ---------------------------------------------------------------------------------
+// What the right side shows: all mappings, one controller, one kind of control, or a controller's
+// LED colours or grandMA3 keys. Kept per browser.
+let nav = { dev: null, view: null };
+try { nav = JSON.parse(localStorage.getItem("boothmate.mapNav")) || nav; } catch (e) {}
+// Executor clicked in the executor bar: its mappings are marked in the list.
+let focusExec = null;
+const setNav = (dev, view = null) => {
+  nav = { dev, view };
+  try { localStorage.setItem("boothmate.mapNav", JSON.stringify(nav)); } catch (e) {}
+  if (last) render(last);
+};
+const inNav = x => (nav.dev == null || x.device === nav.dev) && (!KIND_TITLE[nav.view] || x.kind === nav.view);
+// Controller the colour table, grandMA3 keys and presets act on: the picked one, else the first.
+const curDev = () => nav.dev ?? (last && controllerIds(last)[0] || [""])[0];
+
 // Presets -------------------------------------------------------------------------------------
 let presets = [];
 async function loadPresets() {
@@ -949,12 +1060,11 @@ function controllerIds(st) {
   return [...new Map(ids).entries()];
 }
 function renderPresets(st) {
-  const uniq = controllerIds(st);
-  renderColors(st, uniq);
-  const dev = $("pre-dev"), cur = dev.value;
-  setHtml(dev, uniq.map(([id, name]) => opt(id, cur, name)).join("") || `<option value="">No controller</option>`);
+  const uniq = controllerIds(st), dev = curDev();
+  renderColors(st);
+  $("pre-for").textContent = dev ? "· " + deviceName(st, dev) : "";
   const pf = $("pre-file"), curF = pf.value;
-  setHtml(pf, presets.map(p => opt(p.file, curF, `${p.name}${p.builtin ? " \u00b7 built-in" : ""} (${p.count}${p.device ? ", " + deviceName(st, p.device) : ""})`)).join("") || `<option value="">No presets yet</option>`);
+  setHtml(pf, presets.map(p => opt(p.file, curF, `${p.name}${p.builtin ? " · built-in" : ""} (${p.count}${p.device ? ", " + deviceName(st, p.device) : ""})`)).join("") || `<option value="">No presets yet</option>`);
   const sel = presets.find(p => p.file === pf.value);
   $("pre-load").disabled = !presets.length || !uniq.length;
   $("pre-del").disabled = !sel || sel.builtin;
@@ -962,44 +1072,51 @@ function renderPresets(st) {
   $("pre-export").disabled = !sel;
   $("pre-save").disabled = !uniq.length;
 }
-// LED colour table of one controller.
-function renderColors(st, uniq) {
-  const dev = $("col-dev"), cur = dev.value;
-  setHtml(dev, uniq.map(([id, name]) => opt(id, cur, name)).join("") || `<option value="">No controller</option>`);
-  const list = st.midi.colors[dev.value] || [];
-  $("col-add").disabled = $("col-page").disabled = !uniq.length;
-  $("col-none").disabled = !uniq.length || list.some(c => c.color === "none");
-  setHtml($("col-table"), list.map((c, i) => `<tr><td>${c.color === "none" ? `<span title="Executors whose object has no appearance colour">No appearance</span>` : `<input type="color" value="${esc(c.color)}" data-ci="${i}" data-cf="color">`}</td>
-    <td><label class="grp">on <input type="number" min="0" max="127" value="${c.on}" data-ci="${i}" data-cf="on"></label></td>
-    <td><label class="grp">dim <input type="number" min="0" max="127" placeholder="mapping" value="${c.dim ?? ""}" data-ci="${i}" data-cf="dim"></label></td>
-    <td><button data-cdel="${i}">Remove</button></td></tr>`).join("") || `<tr><td class="muted">No colours for this controller yet.</td></tr>`);
+// LED colour table of the picked controller, as a compact grid.
+function renderColors(st) {
+  const dev = curDev(), list = st.midi.colors[dev] || [];
+  $("col-add").disabled = $("col-page").disabled = !dev;
+  $("col-none").disabled = !dev || list.some(c => c.color === "none");
+  setHtml($("col-table"), list.map((c, i) => `<div class="led">${c.color === "none" ? `<span class="na" title="Executors whose object has no appearance colour">none</span>` : `<input type="color" value="${esc(c.color)}" data-ci="${i}" data-cf="color" title="${esc(c.color)}">`}
+    <label>on <input type="number" min="0" max="127" value="${c.on}" data-ci="${i}" data-cf="on"></label>
+    <label>dim <input type="number" min="0" max="127" placeholder="map" value="${c.dim ?? ""}" data-ci="${i}" data-cf="dim"></label>
+    <button data-cdel="${i}" title="Remove this colour">✕</button></div>`).join("") || `<p class="muted" style="margin: 0;">No colours for this controller yet.</p>`);
   renderDeviceKeys(st);
 }
-const colList = () => last ? (last.midi.colors[$("col-dev").value] || []).map(c => ({ ...c })) : [];
-const saveColors = list => post("/api/midi/colors", { device: $("col-dev").value, colors: list });
+const colList = () => last ? (last.midi.colors[curDev()] || []).map(c => ({ ...c })) : [];
+const saveColors = list => post("/api/midi/colors", { device: curDev(), colors: list });
 const midiVal = v => Math.max(0, Math.min(127, Math.round(+v)));
-$("col-dev").onchange = () => last && render(last);
 $("col-add").onclick = () => saveColors([...colList(), { color: "#ffffff", on: 127 }]);
-// grandMA3 keys of the controller picked for the colour table.
+// grandMA3 keys of the picked controller.
+let dkMode = null;
 function renderDeviceKeys(st) {
-  const k = st.midi.keys[$("col-dev").value] || { enabled: true };
-  const on = $("dk-on"), mode = $("dk-mode"), led = $("dk-led");
-  on.disabled = mode.disabled = !$("col-dev").value;
-  if ([on, mode, led].includes(document.activeElement)) return;
+  const dev = curDev(), k = st.midi.keys[dev] || { enabled: true };
+  const on = $("dk-on"), led = $("dk-led");
+  on.disabled = !dev;
+  $("dk-note").textContent = st.modules.ma_keys ? "" : "grandMA3 keys are switched off (Global, left).";
+  if ([on, led].includes(document.activeElement)) return;
   on.checked = k.enabled !== false;
-  mode.value = k.led == null ? "blink" : "value";
-  led.hidden = k.led == null;
+  const mode = dkMode ?? (k.led == null ? "blink" : "value");
+  $("dk-mode").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === mode));
+  led.hidden = mode === "blink";
   if (k.led != null) led.value = k.led;
 }
 const saveDeviceKeys = () => {
-  const blink = $("dk-mode").value === "blink";
+  const blink = !$("dk-mode").querySelector('[data-v="value"].on');
   $("dk-led").hidden = blink;
-  const body = { device: $("col-dev").value, enabled: $("dk-on").checked };
+  const body = { device: curDev(), enabled: $("dk-on").checked };
   if (!blink) body.led = midiVal($("dk-led").value || 127);
   if (body.led != null) $("dk-led").value = body.led;
+  dkMode = null;
   post("/api/midi/keys", body);
 };
-$("dk-on").onchange = $("dk-mode").onchange = $("dk-led").onchange = saveDeviceKeys;
+$("dk-on").onchange = $("dk-led").onchange = saveDeviceKeys;
+$("dk-mode").onclick = e => {
+  const b = e.target.closest("[data-v]");
+  if (!b) return;
+  $("dk-mode").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  saveDeviceKeys();
+};
 $("col-none").onclick = () => saveColors([...colList(), { color: "none", on: 127 }]);
 $("col-page").onclick = () => {
   const list = colList(), have = new Set(list.map(c => c.color.toLowerCase()));
@@ -1027,12 +1144,12 @@ async function preReq(url, body) {
 $("pre-save").onclick = async () => {
   const name = $("pre-name").value.trim();
   if (!name) { preMsg("Give the preset a name."); return; }
-  if (await preReq("/api/midi/preset/save", { name, device: $("pre-dev").value })) { preMsg(`Saved as presets/${$("pre-msg").textContent}`); $("pre-name").value = ""; }
+  if (await preReq("/api/midi/preset/save", { name, device: curDev() })) { preMsg(`Saved as presets/${$("pre-msg").textContent}`); $("pre-name").value = ""; }
 };
 $("pre-load").onclick = async () => {
-  const replace = $("pre-replace").checked;
-  if (replace && !await ask("Replace all mappings of this controller with the preset?", { ok: "Replace" })) return;
-  preReq("/api/midi/preset/load", { file: $("pre-file").value, device: $("pre-dev").value, replace });
+  const replace = $("pre-replace").checked, dev = curDev();
+  if (replace && !await ask(`Replace all mappings of ${deviceName(last, dev)} with the preset?`, { ok: "Replace" })) return;
+  preReq("/api/midi/preset/load", { file: $("pre-file").value, device: dev, replace });
 };
 $("pre-file").onchange = () => last && renderPresets(last);
 $("pre-export").onclick = () => { const f = $("pre-file").value; if (f) location.href = "/api/midi/preset/export/" + f.split("/").map(encodeURIComponent).join("/"); };
@@ -1053,44 +1170,99 @@ function deviceName(st, id) {
   return id === "test" ? "Virtual controller" : d ? d.name : id;
 }
 
-// The controllers Boothmate sees, each switchable, plus mapped controllers that are not plugged in.
+// The controllers Boothmate sees, each switchable, plus mapped controllers that are not plugged in;
+// under each: its mapped buttons, faders and encoders, its LED colours and its grandMA3 keys.
 const portId = p => p.profile || p.port;
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const navClosed = new Set();
+try { (JSON.parse(localStorage.getItem("boothmate.navClosed")) || []).forEach(d => navClosed.add(d)); } catch (e) {}
+// Port facts for the header of the right side: id -> chips.
+let devInfo = new Map();
 function renderPorts(st) {
   const m = st.midi, count = id => m.mappings.filter(x => x.device === id).length;
-  const row = ({ key, name, sub, level, chips, on, attr }) => `<div class="ctl${on ? "" : " off"}"${key ? ` title="${esc(key)}"` : ""}>
-      <span class="dot ${level}"></span><div class="who"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div>
-      <div class="chips">${chips.join("")}</div>
-      ${attr ? `<button class="switch${on ? " on" : ""}" ${attr}>${on ? "In use" : "Off"}</button>` : ""}</div>`;
+  devInfo = new Map();
   if (!st.modules.midi) { setHtml($("ports"), ""); return; }
-  const rows = m.ports.map(p => {
-    const n = count(portId(p)), virt = p.port === "Boothmate (virtual)";
-    const chips = [];
+  const ctls = [];
+  for (const p of m.ports) {
+    const virt = p.port === "Boothmate (virtual)", id = portId(p), chips = [];
     if (virt) chips.push(`<span class="chip dim">for software on this computer</span>`);
     else chips.push(p.profile ? `<span class="chip ok" title="Profile ${esc(p.profile)}">profile</span>` : `<span class="chip dim" title="No profile in devices/: notes and CCs as they come">generic</span>`);
     if (!virt) chips.push(p.output ? `<span class="chip ok">LED feedback</span>` : `<span class="chip dim">no feedback port</span>`);
-    if (n) chips.push(`<span class="chip">${plural(n, "mapping")}</span>`);
-    return row({ name: virt ? "Boothmate virtual port" : p.name, sub: p.name !== p.port || virt ? p.port : "", level: p.enabled ? "ok" : "off", chips, on: p.enabled,
-      attr: `data-port="${esc(p.port)}" data-on="${p.enabled ? 1 : 0}"` });
-  });
+    if (p.name !== p.port) chips.push(`<span class="chip dim" title="MIDI port">${esc(p.port)}</span>`);
+    devInfo.set(id, chips.join(""));
+    ctls.push({ id, name: virt ? "Boothmate virtual port" : p.name, level: p.enabled ? "ok" : "off", on: p.enabled, attr: `data-port="${esc(p.port)}" data-on="${p.enabled ? 1 : 0}"`, title: p.port });
+  }
   // Mapped, but not plugged in.
   const seen = new Set(m.ports.flatMap(p => [p.port, p.name, portId(p)]));
-  for (const id of new Set(m.mappings.map(x => x.device))) {
+  for (const id of new Set([...m.mappings.map(x => x.device), ...Object.keys(m.colors)])) {
     if (id === "test" || seen.has(id)) continue;
-    rows.push(row({ name: id, sub: "Not connected. Boothmate looks for it every 2 seconds.", level: "bad", chips: [`<span class="chip">${plural(count(id), "mapping")}</span>`], on: true }));
+    seen.add(id);
+    devInfo.set(id, `<span class="chip warn">not connected, Boothmate looks every 2 seconds</span>`);
+    ctls.push({ id, name: id, level: "bad", on: true, title: "Not connected. Boothmate looks for it every 2 seconds." });
   }
-  const vc = st.modules.virtual_controller, vn = count("test");
-  rows.push(row({ name: "Virtual controller", sub: "On this page: 8 buttons, 8 motor faders, 4 encoders, for trying mappings without hardware", level: vc ? "ok" : "off",
-    chips: vn ? [`<span class="chip">${plural(vn, "mapping")}</span>`] : [], on: vc, attr: `data-vc="1"` }));
-  if (!m.ports.length) rows.unshift(`<div class="muted" style="padding: 4px 2px;">No MIDI controller found. Plug one in: Boothmate looks every 2 seconds.</div>`);
-  setHtml($("ports"), rows.join(""));
+  const vc = st.modules.virtual_controller;
+  devInfo.set("test", `<span class="chip dim">8 buttons, 8 motor faders, 4 encoders on this page</span>`);
+  ctls.push({ id: "test", name: "Virtual controller", level: vc ? "ok" : "off", on: vc, attr: `data-vc="1"`, title: "For trying mappings without hardware" });
+  const node = (cls, attrs, inner) => `<div class="node ${cls}" ${attrs}>${inner}</div>`;
+  let html = m.ports.length ? "" : `<p class="muted" style="margin: 0 6px 6px;">No MIDI controller found. Plug one in: Boothmate looks every 2 seconds.</p>`;
+  html += node("all" + (nav.dev == null ? " sel" : ""), `data-nav=""`, `<span class="nm">All mappings</span><span class="cnt">${m.mappings.length}</span>`);
+  for (const c of ctls) {
+    const n = count(c.id), closed = navClosed.has(c.id);
+    const sw = c.attr ? `<button class="switch${c.on ? " on" : ""}" ${c.attr} title="${c.on ? "In use: click to switch off" : "Off: click to use"}"></button>` : "";
+    html += node(`l1${c.on ? "" : " off"}${closed ? " closed" : ""}${nav.dev === c.id && !nav.view ? " sel" : ""}`, `data-nav="${esc(c.id)}" title="${esc(c.title)}"`,
+      `<button class="chev" data-navfold="${esc(c.id)}" title="Fold or unfold">▾</button><span class="dot ${c.level}"></span><span class="nm">${esc(c.name)}</span><span class="cnt">${n || ""}</span>${sw}`);
+    if (closed) continue;
+    const sub = (view, label, cnt) => node(`l2${nav.dev === c.id && nav.view === view ? " sel" : ""}`, `data-nav="${esc(c.id)}" data-view="${view}"`, `<span class="nm">${label}</span><span class="cnt">${cnt}</span>`);
+    for (const k of kinds) { const kn = m.mappings.filter(x => x.device === c.id && x.kind === k).length; if (kn) html += sub(k, KIND_TITLE[k], kn); }
+    if (!n) html += `<div class="node l2 empty">No mappings yet</div>`;
+    const cols = m.colors[c.id] || [];
+    html += sub("colors", "LED colours", cols.length ? cols.slice(0, 6).map(x => `<i class="mini" style="background:${x.color === "none" ? "transparent" : esc(x.color)}"></i>`).join("") + (cols.length > 6 ? ` +${cols.length - 6}` : "") : "none");
+    const k = m.keys[c.id];
+    html += sub("keys", "grandMA3 keys", k && k.enabled === false ? "off" : k && k.led != null ? `LED ${k.led}` : "blink");
+  }
+  setHtml($("ports"), html);
 }
 $("ports").onclick = e => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  if (b.dataset.vc) toggle("virtual_controller")();
-  else if (b.dataset.port != null) post("/api/midi/port", { port: b.dataset.port, enabled: b.dataset.on !== "1" });
+  const b = e.target.closest("button.switch");
+  if (b) {
+    if (b.dataset.vc) toggle("virtual_controller")();
+    else if (b.dataset.port != null) post("/api/midi/port", { port: b.dataset.port, enabled: b.dataset.on !== "1" });
+    return;
+  }
+  const f = e.target.closest("[data-navfold]");
+  if (f) {
+    const d = f.dataset.navfold;
+    navClosed.has(d) ? navClosed.delete(d) : navClosed.add(d);
+    try { localStorage.setItem("boothmate.navClosed", JSON.stringify([...navClosed])); } catch (err) {}
+    if (last) render(last);
+    return;
+  }
+  const n = e.target.closest("[data-nav]");
+  if (n) {
+    setNav(n.dataset.nav === "" ? null : n.dataset.nav, n.dataset.view || null);
+    // The picked part sits below the executors: bring it into view.
+    const d = $("detail"), r = d.getBoundingClientRect();
+    if (r.top > innerHeight - 120) d.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
 };
+
+// Right side: breadcrumb, then the mapping list, the LED colours or the grandMA3 keys.
+const VIEW_TITLE = { ...KIND_TITLE, colors: "LED colours", keys: "grandMA3 keys" };
+function renderDetail(st, shown) {
+  const v = nav.view, dev = nav.dev;
+  const isList = !v || KIND_TITLE[v];
+  $("v-maps").hidden = !isList;
+  $("v-colors").hidden = v !== "colors";
+  $("v-keys").hidden = v !== "keys";
+  const sep = `<span class="s">›</span>`;
+  let c = dev == null ? `<b>All mappings</b>` : `<a data-crumb="">All mappings</a>${sep}` + (v ? `<a data-crumb="${esc(dev)}">${esc(deviceName(st, dev))}</a>${sep}<b>${VIEW_TITLE[v] || v}</b>` : `<b>${esc(deviceName(st, dev))}</b>`);
+  if (isList) c += ` <span class="chip dim">${shown}</span>`;
+  setHtml($("crumbs"), c);
+  setHtml($("dev-chips"), dev != null ? devInfo.get(dev) || "" : "");
+  setHtml($("detail-right"), focusExec != null && isList ? `<span class="muted">Marked: executor ${focusExec}</span><button data-unfocus="1">Clear</button>` : "");
+}
+$("crumbs").onclick = e => { const a = e.target.closest("[data-crumb]"); if (a) setNav(a.dataset.crumb === "" ? null : a.dataset.crumb); };
+$("detail-right").onclick = e => { if (e.target.closest("[data-unfocus]")) { focusExec = null; if (last) render(last); } };
 
 const send = bytes => post("/api/midi/test", { bytes });
 
@@ -1127,7 +1299,20 @@ function buildTestController() {
 $("learn").onclick = () => post("/api/midi/learn", { on: !(last && last.midi.learn), follow: $("follow").checked });
 document.addEventListener("click", e => {
   const t = e.target.closest(".exec-bar [data-exec]");
-  if (t && picking()) post("/api/midi/assign", { exec: +t.dataset.exec });
+  if (!t) return;
+  if (picking()) { post("/api/midi/assign", { exec: +t.dataset.exec }); return; }
+  // Without learn: mark this executor's mappings in the list (click again to clear).
+  const no = +t.dataset.exec;
+  focusExec = focusExec === no || t.classList.contains("slot") ? null : no;
+  if (focusExec != null && last) {
+    const hits = last.midi.mappings.filter(x => x.exec === no && (x.page == null || x.page === last.page));
+    if (hits.length && !hits.some(inNav)) setNav(null);
+    // Unfold where they are, so they can be seen.
+    for (const x of hits) { collapsed.delete(x.device); collapsed.delete(x.device + "\u0001" + x.kind); }
+  }
+  if (last) render(last);
+  const row = document.querySelector("#maps tr.focus");
+  if (row) row.scrollIntoView({ block: "nearest", behavior: "smooth" });
 });
 const MODES = ["momentary", "latch", "trigger"];
 const MODE_TITLE = "momentary: press and release as the button sends them. latch: hardware toggle button, every message (on or off) is one key press. trigger: only 'on' counts, as one key press.";
@@ -1212,16 +1397,17 @@ window.onhashchange = () => showTab(location.hash.slice(1));
 // Module switches -------------------------------------------------------------------------------
 function renderModules(st) {
   const mo = st.modules;
-  const sw = (id, on, label) => { $(id).classList.toggle("on", on); $(id).textContent = label + (on ? ": on" : ": off"); };
-  sw("cdj-on", mo.cdj, "DJ Link"); sw("midi-on", mo.midi, "MIDI");
+  const sw = (id, on) => { $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on); };
+  sw("cdj-on", mo.cdj); sw("midi-on", mo.midi);
   $("cdj-body").hidden = $("cdj-set").hidden = $("cdj-rec").hidden = $("cdj-sim").hidden = !mo.cdj;
   $("cdj-off-note").textContent = mo.cdj ? "" : "Switched off: no network sockets, no timers. Tempo link and timecode pause.";
   $("midi-off-note").textContent = mo.midi ? "" : "Switched off: no MIDI thread, no port scanning. Mappings stay.";
   $("midi-settings").hidden = !mo.midi;
+  $("ports").hidden = !mo.midi;
   $("vc-box").hidden = !(mo.midi && mo.virtual_controller);
-  sw("keys-on", mo.ma_keys, "grandMA3 keys");
+  sw("keys-on", mo.ma_keys);
   const k = st.ma_keys, connected = st.connections.plugin_connected;
-  $("keys-note").textContent = !connected ? "Works once the plugin is connected."
+  $("keys-note").title = !connected ? "Works once the plugin is connected."
     : !k.supported ? "Needs plugin 0.6.0 or later: update it in the grandMA3 tab."
     : mo.ma_keys ? "Press Store, Edit, Assign ... in grandMA3: the executor buttons blink, the next button press picks the executor. Esc in grandMA3 cancels."
     : "Off: executor buttons always send their key.";
