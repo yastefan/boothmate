@@ -49,7 +49,7 @@ impl MaKeys {
 
 /// Whether blinking LEDs are lit at `now_ms`.
 pub fn blink_on(now_ms: u64) -> bool {
-    (now_ms / BLINK_MS) % 2 == 0
+    (now_ms / BLINK_MS).is_multiple_of(2)
 }
 
 /// The keywords from the config, or the defaults.
