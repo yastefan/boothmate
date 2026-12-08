@@ -47,8 +47,9 @@ disabled = []
 
 [cdj]
 # Pioneer Pro DJ Link, read-only: finds CDJs and mixers on the network and reads tempo and beats.
-# Off = no sockets and no timers. Also switchable in the web UI.
-enabled = true
+# Off (the default) = no sockets and no timers. Switch it on in the web UI (CDJs tab): the
+# choice is saved here.
+enabled = false
 # Network interface for DJ Link, by name ("en5", "Ethernet 2") or IP. Empty = the one the first
 # CDJ or mixer is seen on.
 interface = ""
@@ -117,7 +118,7 @@ pub struct Cdj {
 impl Default for Cdj {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             interface: String::new(),
             status: true,
             player: 7,
@@ -248,7 +249,7 @@ mod tests {
         assert_eq!(c.ma.profile, "auto");
         assert_eq!(c.osc.send, "127.0.0.1:8000");
         assert!(c.midi.virtual_port);
-        assert!(c.cdj.enabled && c.cdj.status);
+        assert!(!c.cdj.enabled && c.cdj.status);
         assert_eq!(c.cdj.player, 7);
     }
 
@@ -323,7 +324,7 @@ mod edit_tests {
     #[test]
     fn default_config_parses() {
         let c: Config = toml::from_str(DEFAULT_CONFIG).unwrap();
-        assert!(c.midi.enabled && !c.midi.virtual_controller && c.cdj.enabled);
+        assert!(c.midi.enabled && !c.midi.virtual_controller && !c.cdj.enabled);
         assert!(c.midi.disabled.is_empty());
     }
 

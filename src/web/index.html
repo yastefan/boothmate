@@ -216,7 +216,7 @@
   button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
   .loglist { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
   .loglist div { display: flex; gap: 12px; } .loglist time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
-  .loglist .warn { color: var(--warn); }
+  .loglist .lg-warn { color: var(--warn); }
   table.kv td:first-child { color: var(--muted); width: 130px; white-space: nowrap; }
   /* Live */
   #live.show { display: flex; flex-direction: column; gap: 14px; }
@@ -286,7 +286,10 @@
   /* MIDI & Mapping: controller tree on the left, executors and the picked part on the right. */
   .mapgrid { display: grid; grid-template-columns: minmax(250px, 290px) minmax(0, 1fr); gap: 14px; align-items: start; }
   @media (max-width: 900px) { .mapgrid { grid-template-columns: minmax(0, 1fr); } }
-  .mnav { position: sticky; top: 76px; padding: 12px 10px; }
+  /* Stays in view beside the long executor bar, and scrolls by itself when taller than the window. */
+  .mnav { position: sticky; top: 76px; padding: 12px 10px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; }
+  @media (max-width: 900px) { .mnav { position: static; max-height: none; } }
+  #detail { scroll-margin-top: 80px; }
   .mnav .navhead { margin: 0 6px 8px; }
   .mnav h2, .mnav h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 0; }
   .navsec { border-top: 1px solid var(--line); margin-top: 12px; padding: 12px 6px 0; }
@@ -308,7 +311,7 @@
   .chev { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 6px; background: #262c37; color: #dfe5ee; font-size: 12px; border: 0; padding: 0; min-height: 0; transition: transform .1s; }
   .chev:hover { background: #303846; }
   .closed > .chev, .closed .chev.k { transform: rotate(-90deg); }
-  .mini { width: 10px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid #0006; }
+  .colsw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid #0006; }
   .crumbs { display: flex; align-items: center; gap: 8px; font-size: 14px; }
   .crumbs a { color: var(--muted); cursor: pointer; text-decoration: none; }
   .crumbs a:hover { color: var(--text); }
@@ -563,7 +566,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 let last = null;
 // Only touch the DOM when the content changed, so clicks and open menus survive updates.
-const setHtml = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
+// Track timelines are put back at once, so the page never gets shorter for a moment (that made
+// the page jump while scrolling when the players update many times a second).
+const setHtml = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; el.querySelectorAll("[data-tl]").forEach(mountTl); } };
 
 function fader(v) {
   if (v == null) return "";
@@ -856,7 +861,7 @@ function renderMidi(st) {
       : `${done}Move a control on your MIDI controller or on the test controller.`;
   } else if (m.error) hint.textContent = m.error;
   const li = m.last_input;
-  $("last-input").textContent = li ? `Last MIDI: ${deviceName(st, li.device)} · ${li.control || ""} · ${li.msg} = ${li.value}` : "";
+  $("last-input").textContent = li ? `Last MIDI: ${deviceName(st, li.device)} · ${[li.control, li.msg].filter((v, i, a) => v && a.indexOf(v) === i).join(" · ")} = ${li.value}` : "";
   $("map-area").classList.toggle("learning", !!l);
 
   const li0 = m.last_input, isHot = x => li0 && x.device === li0.device && x.control === li0.control;
@@ -870,8 +875,10 @@ function renderMidi(st) {
   shownOrder = [];
   const isFocus = x => focusExec != null && x.exec === focusExec && (x.page == null || x.page === st.page);
   const execName = x => { const e = (x.page == null || x.page === st.page) && st.executors.find(e => e.no === x.exec); if (!e) return ""; const s = e.class === "Sequence" && st.sequences[e.obj]; return (s && s.name) || e.name || ""; };
+  // One controller or one kind picked in the tree: the breadcrumb names it, so no group rows (and no folding).
+  const oneDev = nav.dev != null, oneKind = !!KIND_TITLE[nav.view];
   const html = devs.map(dev => {
-    const list = groups.get(dev), closed = collapsed.has(dev);
+    const list = groups.get(dev), closed = !oneDev && collapsed.has(dev);
     const count = k => list.filter(([x]) => x.kind === k).length;
     const chips = kinds.map(k => count(k) ? `<span class="chip dim">${plural(count(k), k)}</span>` : "").join("");
     const hot = list.find(([x]) => isHot(x));
@@ -879,12 +886,13 @@ function renderMidi(st) {
     const head = `<tr class="ghead${closed ? " closed" : ""}"><td class="selcol"><input type="checkbox" data-gsel="${esc(dev)}"${nsel && nsel === list.length ? " checked" : ""}${nsel && nsel < list.length ? " data-ind=\"1\"" : ""} title="Select all of this controller"></td>
       <td colspan="8"><span class="gname" data-fold="${esc(dev)}"><button class="chev" title="Fold or unfold">▾</button><b>${esc(deviceName(st, dev))}</b></span><span class="chips">${chips}</span>${closed && hot ? `<span class="ghot">${esc(hot[0].control)} = ${li0.value}</span>` : ""}</td></tr>`;
     if (closed) return head;
+    const top = oneDev ? "" : head;
     // Within a controller: buttons, then faders, then encoders, each in the chosen sort order.
     const byKind = [...list].sort((a, b) => (KIND_RANK[a[0].kind] ?? 9) - (KIND_RANK[b[0].kind] ?? 9));
     let prevKind = null;
-    return head + byKind.map(([x, i]) => {
-      const kkey = dev + "\u0001" + x.kind, kclosed = collapsed.has(kkey);
-      const sub = x.kind !== prevKind ? `<tr class="ksub${kclosed ? " closed" : ""}"><td></td><td colspan="8"><span class="kname" data-fold="${esc(kkey)}"><button class="chev k" title="Fold or unfold">▾</button>${KIND_TITLE[x.kind] || x.kind}<span class="chip dim">${count(x.kind)}</span></span></td></tr>` : "";
+    return top + byKind.map(([x, i]) => {
+      const kkey = dev + "\u0001" + x.kind, kclosed = !oneKind && collapsed.has(kkey);
+      const sub = x.kind !== prevKind && !oneKind ? `<tr class="ksub${kclosed ? " closed" : ""}"><td></td><td colspan="8"><span class="kname" data-fold="${esc(kkey)}"><button class="chev k" title="Fold or unfold">▾</button>${KIND_TITLE[x.kind] || x.kind}<span class="chip dim">${count(x.kind)}</span></span></td></tr>` : "";
       prevKind = x.kind;
       if (kclosed) return sub;
       shownOrder.push(mapKey(x));
@@ -934,7 +942,7 @@ function renderMidi(st) {
 const selected = new Set();
 let shownOrder = [], lastSel = null;
 const mapKey = x => x.device + "\u0001" + x.control;
-const selIndices = () => last ? last.midi.mappings.map((x, i) => selected.has(mapKey(x)) ? i : -1).filter(i => i >= 0) : [];
+const selIndices = () => last ? last.midi.mappings.map((x, i) => selected.has(mapKey(x)) && inNav(x) ? i : -1).filter(i => i >= 0) : [];
 
 // A pick-up fader not attached yet: where the controller is, and where grandMA3 is.
 function pickWait(st, x) {
@@ -949,8 +957,9 @@ function renderBulk(st) {
   const idx = selIndices(), n = idx.length;
   $("bulk").hidden = !n;
   const all = $("sel-all");
-  all.checked = n > 0 && n === st.midi.mappings.length;
-  all.indeterminate = n > 0 && n < st.midi.mappings.length;
+  const inView = st.midi.mappings.filter(inNav).length;
+  all.checked = n > 0 && n === inView;
+  all.indeterminate = n > 0 && n < inView;
   if (!n) return;
   const sel = idx.map(i => st.midi.mappings[i]);
   $("bulk-n").textContent = `${n} selected`;
@@ -991,7 +1000,7 @@ $("bulk-del").onclick = async () => {
 $("bulk-none").onclick = () => { selected.clear(); if (last) render(last); };
 $("sel-all").onchange = e => {
   if (!last) return;
-  if (e.target.checked) last.midi.mappings.forEach(x => selected.add(mapKey(x))); else selected.clear();
+  if (e.target.checked) last.midi.mappings.filter(inNav).forEach(x => selected.add(mapKey(x))); else selected.clear();
   render(last);
 };
 
@@ -1037,6 +1046,8 @@ try { nav = JSON.parse(localStorage.getItem("boothmate.mapNav")) || nav; } catch
 let focusExec = null;
 const setNav = (dev, view = null) => {
   nav = { dev, view };
+  // Bulk edits only act on what is shown: forget selected mappings that leave the list.
+  if (last) for (const x of last.midi.mappings) if (!inNav(x)) selected.delete(mapKey(x));
   try { localStorage.setItem("boothmate.mapNav", JSON.stringify(nav)); } catch (e) {}
   if (last) render(last);
 };
@@ -1216,7 +1227,7 @@ function renderPorts(st) {
     for (const k of kinds) { const kn = m.mappings.filter(x => x.device === c.id && x.kind === k).length; if (kn) html += sub(k, KIND_TITLE[k], kn); }
     if (!n) html += `<div class="node l2 empty">No mappings yet</div>`;
     const cols = m.colors[c.id] || [];
-    html += sub("colors", "LED colours", cols.length ? cols.slice(0, 6).map(x => `<i class="mini" style="background:${x.color === "none" ? "transparent" : esc(x.color)}"></i>`).join("") + (cols.length > 6 ? ` +${cols.length - 6}` : "") : "none");
+    html += sub("colors", "LED colours", cols.length ? cols.slice(0, 6).map(x => `<i class="colsw" style="background:${x.color === "none" ? "transparent" : esc(x.color)}"></i>`).join("") + (cols.length > 6 ? ` +${cols.length - 6}` : "") : "none");
     const k = m.keys[c.id];
     html += sub("keys", "grandMA3 keys", k && k.enabled === false ? "off" : k && k.led != null ? `LED ${k.led}` : "blink");
   }
@@ -1380,9 +1391,13 @@ $("maps").onclick = e => {
 // Tabs -------------------------------------------------------------------------------------------
 const TABS = ["status", "cdj", "mapping", "ma3", "log", "live"];
 let tab = "status";
+// Each tab keeps its own scroll position, so a switch never lands in the middle of another page.
+const tabScroll = {};
 function showTab(t) {
   if (t === "test") t = "mapping";
   if (!TABS.includes(t)) t = "status";
+  const switched = t !== tab;
+  if (switched) tabScroll[tab] = scrollY;
   tab = t;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("sel", b.dataset.tab === t));
   document.querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("show", p.dataset.panel === t));
@@ -1390,6 +1405,7 @@ function showTab(t) {
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   if (t === "ma3") { loadPlugin(); if (last && last.ma3_setup.supported) setupReq(false); }
   if (last) render(last);
+  if (switched) scrollTo(0, tabScroll[t] || 0);
 }
 $("tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); };
 window.onhashchange = () => showTab(location.hash.slice(1));
@@ -1400,7 +1416,7 @@ function renderModules(st) {
   const sw = (id, on) => { $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on); };
   sw("cdj-on", mo.cdj); sw("midi-on", mo.midi);
   $("cdj-body").hidden = $("cdj-set").hidden = $("cdj-rec").hidden = $("cdj-sim").hidden = !mo.cdj;
-  $("cdj-off-note").textContent = mo.cdj ? "" : "Switched off: no network sockets, no timers. Tempo link and timecode pause.";
+  $("cdj-off-note").textContent = mo.cdj ? "" : "DJ Link is off: no network sockets, no timers, tempo link and timecode pause. Switch it on (top right) to find CDJs and mixers or to use the simulator. Boothmate remembers it.";
   $("midi-off-note").textContent = mo.midi ? "" : "Switched off: no MIDI thread, no port scanning. Mappings stay.";
   $("midi-settings").hidden = !mo.midi;
   $("ports").hidden = !mo.midi;
@@ -1733,17 +1749,23 @@ function drawOverview(c, d, t, pos) {
   }
 }
 
+// One set of canvases per player, size and tab, so a hidden tab never takes them from the shown one.
+function mountTl(el) {
+  const size = el.dataset.size, panel = el.closest("[data-panel]");
+  const node = tlNode(`${el.dataset.tl}/${size}/${panel ? panel.dataset.panel : ""}`, size);
+  if (node.parentNode !== el) el.appendChild(node);
+  return node;
+}
 function drawTimelines() {
   const now = performance.now();
   if (last) document.querySelectorAll("[data-tl]").forEach(el => {
     if (!el.offsetParent) return;
     const d = last.cdj.devices[el.dataset.tl];
     if (!d) return;
-    const size = el.dataset.size, node = tlNode(el.dataset.tl + size, size);
-    if (node.parentNode !== el) el.appendChild(node);
+    const node = mountTl(el);
     const t = trackData(d), h = heads[d.number], pos = h ? headMs(h, now) : null;
     const [det, over] = node.children.length === 2 ? node.children : [null, node.children[0]];
-    if (det) drawDetail(det, d, t, pos, size === "big");
+    if (det) drawDetail(det, d, t, pos, el.dataset.size === "big");
     drawOverview(over, d, t, pos);
   });
   requestAnimationFrame(drawTimelines);
@@ -1843,7 +1865,7 @@ $("plugin-libs").onclick = async e => {
 // Log -------------------------------------------------------------------------------------------
 let logLines = [], logSeq = 0;
 const hms = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const logRow = l => `<div class="${l.level}"><time>${hms(l.t)}</time><span>${esc(l.msg)}</span></div>`;
+const logRow = l => `<div class="lg-${l.level}"><time>${hms(l.t)}</time><span>${esc(l.msg)}</span></div>`;
 async function pollLog() {
   try {
     const r = await fetch("/api/log", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ after: logSeq }) });

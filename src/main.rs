@@ -226,7 +226,9 @@ fn prepare(
     st.connections.plugin_addr = format!("{}:{}", config.plugin.host, config.plugin.port);
     (st.connections.web_urls, st.connections.web_local_only) = web::urls(&config.web.listen);
     st.connections.profile = start.id.clone();
-    let modules = state::Modules::from_config(&config);
+    let mut modules = state::Modules::from_config(&config);
+    // A replay needs DJ Link, whatever boothmate.toml says (not saved).
+    modules.cdj |= cdj_replay.is_some();
     st.modules = modules;
 
     let osc_out = std::net::UdpSocket::bind("0.0.0.0:0")

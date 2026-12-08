@@ -26,7 +26,7 @@ Boothmate wants to solve both in one small, robust tool:
 
 The window opens on **Status**: one tile per connection (grandMA3, OSC, MIDI, DJ Link, tempo and timecode) that turns yellow or red and says what to do, plus the recent events. **Live** shows the tempo master large, for a tablet or second screen. The other tabs hold the details: CDJs, MIDI & Mapping, grandMA3 and Log; Live is the last tab.
 
-MIDI and DJ Link can each be switched off in their tab (saved in `boothmate.toml`). Off means off: no thread, no sockets, no timers. Mappings and tempo rules stay.
+MIDI and DJ Link can each be switched on and off in their tab (saved in `boothmate.toml`). DJ Link starts switched off: switch it on in the CDJs tab once, it stays on. Off means off: no thread, no sockets, no timers. Mappings and tempo rules stay.
 
 ## MIDI controllers
 

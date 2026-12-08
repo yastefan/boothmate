@@ -6,7 +6,8 @@
 #   scripts/try.sh fix/foo    build of a branch
 #
 # Builds go to ~/Boothmate-try/<branch>/Boothmate. A boothmate.toml in ~/Boothmate-try is
-# copied into each build, so your settings stay the same. MIDI mappings (midi.toml), mapping presets (presets/) and tempo rules (tempo.toml) are carried
+# copied into each build, so your settings stay the same; settings changed in the web UI are carried
+# over from the previous build into it. MIDI mappings (midi.toml), mapping presets (presets/) and tempo rules (tempo.toml) are carried
 # over from the previous build to ~/Boothmate-try. A running Boothmate is stopped first.
 set -eu
 
@@ -31,7 +32,8 @@ fi
 
 dir="$root/$branch"
 mkdir -p "$root"
-for name in midi.toml tempo.toml; do
+# boothmate.toml too, so switches set in the web UI (DJ Link, MIDI, ...) survive the next build.
+for name in boothmate.toml midi.toml tempo.toml; do
   for old in "$root"/*/Boothmate/$name "$root"/*/*/Boothmate/$name; do
     [ -f "$old" ] || continue
     if [ ! -f "$root/$name" ] || [ "$old" -nt "$root/$name" ]; then cp -p "$old" "$root/$name"; fi
