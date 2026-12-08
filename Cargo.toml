@@ -1,6 +1,6 @@
 [package]
 name = "boothmate"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 description = "Portable companion for grandMA3: MIDI controller mapping with feedback and read-only Pro DJ Link"
 license = "GPL-3.0-or-later"
