@@ -60,7 +60,9 @@ jobs:
           cp target/release/boothmate.exe Boothmate/boothmate-win.exe
       - name: Portable folder
         shell: bash
-        run: cp -r ma-profiles devices lua README.md LICENSE Boothmate/
+        run: |
+          cp -r ma-profiles devices lua README.md LICENSE Boothmate/
+          mkdir -p Boothmate/docs && cp docs/guide.md docs/club-checklist.md Boothmate/docs/
       # Zipped here so the macOS binary keeps its executable bit (ditto also keeps the signature).
       - name: Zip
         shell: bash
