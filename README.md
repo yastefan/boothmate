@@ -1,29 +1,38 @@
 # Boothmate
 
-A portable companion for grandMA3. Boothmate makes a cheap MIDI controller feel like part of the console, with real feedback, and lets the lights follow the DJ: it reads beat, tempo and song structure from Pioneer CDJs. It runs without installation, from the same USB stick as your show files, on macOS and Windows.
+A portable companion for grandMA3. Boothmate connects MIDI controllers to grandMA3 with feedback, so buttons light up and motor faders move with the console, and reads tempo, beats, phrases and waveforms from Pioneer CDJs. It runs without installation, from the same USB stick as your show files, on macOS and Windows.
 
 ![Boothmate's Live view: tempo master, beat, phrase countdown and waveform timeline](docs/images/live.png)
 
 ## Why
 
-Many clubs run their lights on grandMA3, but the front of house is small, shared with sound, and often staffed by whoever is on that night. A full console or command wing costs a lot and takes space, just to busk along with the DJ. grandMA3 onPC on a laptop, with a DMX-key or a node for the output, runs the same show. What it lacks is something to put your hands on.
+At a concert the console is usually already there, and you want to add a MIDI controller: a few more faders, or a second place to work. In a club the front of house is often packed: people, glasses, bottles. A command wing next to a spilled drink is expensive, a MIDI controller is quickly replaced. And where no console fits, a laptop with grandMA3 onPC and a small controller usually still does.
 
-A MIDI controller is the obvious answer, and in grandMA3 it is a chore. The built-in MIDI remotes only receive: pads don't show what is running, motor faders don't follow a page change, and every control is a line in a remote table. Boothmate takes that over:
+Connecting a MIDI controller to grandMA3 is a chore, though. The built-in MIDI remotes only receive: pads don't show what is running, motor faders stay put on a page change, and every control is a line in a remote table. Boothmate takes that over:
 
-- **Learn instead of tables:** move a control, click an executor, done.
-- **Real feedback:** pads light in the executor's appearance colour (bright = running, dim = assigned), motor faders and LED rings follow grandMA3, also after a page change.
+- **Learn instead of tables:** press Learn, move a control, click an executor, done.
+- **Real feedback:** LED buttons light in the executor's appearance colour, bright when it runs, dim when it is only assigned, so the controller shows what is on. Motor faders move to the value in grandMA3, also after a page change, and LED rings on encoders show the current value.
 - **grandMA3 keys on the controller:** press Store or Edit in grandMA3 and the mapped buttons blink to pick the executor.
-- **Any controller:** profiles for APC mini mk2 and Mackie Control devices, simple feedback for everything else, presets to move mappings between controllers.
+- **Any controller:** profiles for the Akai APC mini mk2 and Mackie Control devices such as the Behringer X-Touch, simple LED and fader feedback for everything else, presets to move mappings between controllers.
 
-The other half of a club show is the music. The CDJs already know the tempo, the beat and, from the rekordbox analysis, where the chorus starts. Boothmate listens to the Pro DJ Link network, read-only, and hands it to grandMA3: speed masters follow the tempo master, executors fire on beats, bars or phrases, and the playhead can drive a timecode show.
+A detail for nerds: the two directions don't speak the same language. Boothmate sends a key press to the executor, `/Page1/Key201`. grandMA3 reports back over OSC not the executor but the object behind it, for example sequence 2 at `/14.14.1.7.2`. Which sequence sits on which executor comes from the Boothmate plugin. From that, Boothmate builds the mapping and keeps it current on every page change, which is how it knows which button to light and which motor fader to move.
 
-![Typical club setup: CDJs and DJM on a DJ Link switch, a laptop with grandMA3 onPC and Boothmate at front of house, a MIDI controller on USB, DMX to the lights](docs/images/club-setup.svg)
+In a club with CDJs there is more. The tempo is usually tapped by hand, and over a long night the tapping sometimes falls short. And from front of house you can't see what comes next in the track. The CDJs already know the tempo, the beat and, from the rekordbox analysis, where the chorus starts. Boothmate listens to the Pro DJ Link network, read-only, and hands it to grandMA3: speed masters follow the tempo master, executors fire on beats, bars or phrases, and the playhead can drive a timecode show. The waveform of the playing tracks, with beat grid and phrases, shows when the break or the drop comes, so the full strobe doesn't go out on a fake drop.
 
-Boothmate talks to grandMA3 over OSC and a small Lua plugin, both on the same computer. Nothing is installed, and a module that is switched off (MIDI, DJ Link) uses no resources at all.
+![Setup: two CDJs and a DJM on a switch, one Ethernet cable to a laptop at front of house running Boothmate and grandMA3 onPC with the Boothmate plugin, a MIDI controller on USB](docs/images/club-setup.svg)
+
+Boothmate talks to grandMA3 on the same computer, over two channels:
+
+- **OSC** for everything fast: keys and faders go to grandMA3, key presses and fader values come back as feedback.
+- **The Boothmate plugin** in grandMA3 for what OSC doesn't provide: which executor holds what, appearance colours, names and page changes, and in the other direction the tempo for the speed masters.
+
+Nothing is installed, and a module that is switched off (MIDI, DJ Link) uses no resources at all.
+
+A longer write-up in German is on [freudundlight.de](https://www.freudundlight.de/Boothmate/).
 
 ## Getting started
 
-1. Download `Boothmate-mac.zip` or `Boothmate-win.zip` from the [releases](https://github.com/yastefan/boothmate/releases) and unpack the `Boothmate` folder, for example next to your show files on a USB stick.
+1. Download the latest release for [macOS](https://github.com/yastefan/boothmate/releases/latest/download/Boothmate-mac.zip) or [Windows](https://github.com/yastefan/boothmate/releases/latest/download/Boothmate-win.zip) (older versions and changes: [releases](https://github.com/yastefan/boothmate/releases)) and unpack the `Boothmate` folder, for example next to your show files on a USB stick.
 2. Start `Boothmate.app` (macOS) or `boothmate-win.exe` (Windows). It opens its own window and puts an icon in the menu bar or tray. macOS blocks the first start of an unsigned app: right-click > Open, or see the [guide](docs/guide.md#notes).
 3. In the **grandMA3** tab, press **Copy plugin**, import it in grandMA3's Plugin pool and start it with `Plugin "boothmate"`.
 4. Press **Set up in grandMA3**. The plugin adds the two OSC lines Boothmate needs and makes the show start the plugin on load. Save the show.
