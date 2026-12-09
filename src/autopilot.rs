@@ -35,6 +35,8 @@ pub const PLUGIN: &str = "0.7.0";
 /// A beat further away than this from the last one is a jump (status packets come about five
 /// times a second, so even at 200 BPM the beat moves by one or two between them).
 const JUMP_BEATS: u32 = 8;
+/// How long a newly loaded track may go without track data before it counts as having none (ms).
+const LOAD_WAIT_MS: u64 = 5_000;
 /// Beats a "resume after 8 bars" pause waits since the last touch.
 const RESUME_BEATS: u32 = 32;
 /// Name of the autopilot key's LED in the per-device feedback cache.
@@ -463,6 +465,9 @@ pub struct Engine {
     /// The next commands re-send everything (after a pause, reconnect or switching on).
     dirty: bool,
     was_on: bool,
+    /// When the current track was first seen (ms), to wait a moment for its data.
+    track_seen: u64,
+    pending_track: Option<(u8, u32)>,
     /// A jump without re-lock: hold everything until the next phrase starts.
     frozen: bool,
     pub view: View,
@@ -498,6 +503,8 @@ impl Engine {
             dirty: true,
             was_on: false,
             frozen: false,
+            track_seen: 0,
+            pending_track: None,
             view: View::default(),
         }
     }
@@ -771,9 +778,24 @@ impl Engine {
             return vec![];
         };
         let track = d.track.as_ref().map(|t| (src, t.id));
+        if track.is_some() && track != self.track {
+            if self.pending_track != track {
+                self.pending_track = track;
+                self.track_seen = now;
+            }
+        }
 
         // Where are we: phrases, blocks of bars, or hold.
-        let loading = d.meta.as_ref().is_some_and(|m| m.state == "loading");
+        // A loaded track whose data has not come yet: wait for it rather than start with
+        // fixed bars and jump to the phrases a moment later.
+        let loading = match &d.meta {
+            Some(m) => m.state == "loading",
+            None => {
+                d.track.is_some()
+                    && d.data.is_none()
+                    && now.saturating_sub(self.track_seen) < LOAD_WAIT_MS
+            }
+        };
         let pos = match rules.mode {
             Mode::Bars => Self::bars_pos(rules, d, view),
             Mode::Phrase => match d.data.as_ref().filter(|t| !t.phrases.is_empty()) {
@@ -974,7 +996,6 @@ impl Engine {
                 }
             }
         }
-        let _ = now;
         out
     }
 }
@@ -1086,7 +1107,6 @@ pub async fn run(app: Arc<App>) {
     let mut ticker = tokio::time::interval(std::time::Duration::from_millis(250));
     let mut engine = Engine::default();
     let mut connected = false;
-    let mut looks: Vec<Look> = vec![];
     let mut saved = app.state.lock().unwrap().autopilot.rules.clone();
     loop {
         tokio::select! {
@@ -1105,10 +1125,6 @@ pub async fn run(app: Arc<App>) {
                 engine.resync();
             }
             connected = ok;
-            if st.autopilot.looks != looks {
-                looks = st.autopilot.looks.clone();
-                engine.resync();
-            }
             let outs = if ok {
                 engine.step(&st.autopilot, &st.cdj, now)
             } else {

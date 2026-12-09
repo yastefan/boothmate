@@ -421,6 +421,10 @@ fn hold_bars_delay_rotation() {
     rules.hold_bars = 8;
     let mut r = Rig::new(rules);
     r.load(101, None);
+    r.cdj.devices.get_mut(&1).unwrap().meta = Some(crate::cdj::tracker::TrackMeta {
+        state: "failed".into(),
+        ..Default::default()
+    });
     let starts: Vec<u32> = r
         .play(1, 100)
         .iter()
@@ -432,8 +436,15 @@ fn hold_bars_delay_rotation() {
 
 #[test]
 fn tracks_without_analysis_use_bars_or_hold() {
+    let no_data = |r: &mut Rig| {
+        r.load(101, None);
+        r.cdj.devices.get_mut(&1).unwrap().meta = Some(crate::cdj::tracker::TrackMeta {
+            state: "none".into(),
+            ..Default::default()
+        });
+    };
     let mut r = Rig::new(rules());
-    r.load(101, None);
+    no_data(&mut r);
     let out = r.play(1, 10);
     assert_eq!(out[0], (1, go(211, 3.0, 6.0)), "fixed level 3");
     assert_eq!(r.e.view.source.as_deref(), Some("bars"));
@@ -442,7 +453,7 @@ fn tracks_without_analysis_use_bars_or_hold() {
     let mut rules = rules();
     rules.no_analysis = NoAnalysis::Hold;
     let mut r = Rig::new(rules);
-    r.load(101, None);
+    no_data(&mut r);
     assert!(r.play(1, 200).is_empty());
     assert_eq!(r.e.view.source.as_deref(), Some("hold"));
 }
@@ -590,4 +601,21 @@ fn commands_and_file() {
     assert_eq!(f.fade.up, 2.0);
     assert_eq!(f.fade.down, 4.0);
     assert_eq!(f.levels.high["chorus"], 4);
+}
+
+#[test]
+fn waits_for_track_data_before_falling_back() {
+    let mut r = Rig::new(rules());
+    r.load(101, None);
+    // Track loaded, no metadata yet: wait rather than start in fixed bars.
+    assert!(r.at(1).is_empty());
+    assert_eq!(r.e.view.source.as_deref(), Some("hold"));
+    r.cdj.devices.get_mut(&1).unwrap().data = Some(warehouse());
+    assert_eq!(r.at(2)[0], go(211, 1.0, 6.0));
+    // Data never comes: fixed bars after a few seconds (469 ms per beat in the rig).
+    let mut r = Rig::new(rules());
+    r.load(101, None);
+    assert!(r.at(1).is_empty());
+    assert!(r.play(2, 10).is_empty());
+    assert_eq!(r.at(12)[0], go(211, 3.0, 6.0));
 }
