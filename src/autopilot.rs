@@ -778,11 +778,9 @@ impl Engine {
             return vec![];
         };
         let track = d.track.as_ref().map(|t| (src, t.id));
-        if track.is_some() && track != self.track {
-            if self.pending_track != track {
-                self.pending_track = track;
-                self.track_seen = now;
-            }
+        if track.is_some() && track != self.track && self.pending_track != track {
+            self.pending_track = track;
+            self.track_seen = now;
         }
 
         // Where are we: phrases, blocks of bars, or hold.
