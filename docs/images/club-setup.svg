@@ -1,156 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" width="1000" height="580" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>Typical club setup with Boothmate</title>
-  <desc>CDJs and a DJM mixer in the DJ booth share a Pro DJ Link network. A laptop at front of house runs grandMA3 onPC and Boothmate, is plugged into the same network, has a MIDI controller on USB and sends DMX to the lights.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 540" width="1000" height="540" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Setup with Boothmate</title>
+  <desc>Two CDJs and a mixer share a switch on the Pro DJ Link network. One Ethernet cable leads to a laptop at front of house running Boothmate and grandMA3 onPC with the Boothmate plugin. Boothmate talks to grandMA3 over OSC and the plugin. A MIDI controller is plugged into the laptop over USB.</desc>
   <defs>
-    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffd257" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#ffd257" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="beamB" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7cc4ff" stop-opacity="0.5"/>
-      <stop offset="1" stop-color="#7cc4ff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="beamM" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#d88cff" stop-opacity="0.5"/>
-      <stop offset="1" stop-color="#d88cff" stop-opacity="0"/>
-    </linearGradient>
     <g id="cdj">
-      <rect x="0" y="0" width="76" height="104" rx="7" fill="#262a33" stroke="#4b5262"/>
-      <rect x="12" y="9" width="52" height="20" rx="3" fill="#0e2233" stroke="#2f6d9e"/>
-      <path d="M15 23 l4 -6 l3 4 l4 -9 l3 7 l4 -4 l3 6 l4 -8 l3 5 l4 -3 l3 6 l4 -4 l3 6" fill="none" stroke="#4ea1ff" stroke-width="1.2"/>
-      <circle cx="38" cy="62" r="24" fill="#1b1e25" stroke="#5a6273" stroke-width="2"/>
-      <circle cx="38" cy="62" r="7" fill="#2f3440"/>
-      <circle cx="16" cy="94" r="4" fill="#3ddc84"/>
-      <circle cx="28" cy="94" r="4" fill="#f5b301"/>
-      <rect x="54" y="38" width="6" height="52" rx="2" fill="#1b1e25" stroke="#4b5262"/>
+      <rect x="0" y="0" width="90" height="120" rx="8" fill="#262a33" stroke="#4b5262"/>
+      <rect x="14" y="11" width="62" height="22" rx="3" fill="#0e2233" stroke="#2f6d9e"/>
+      <path d="M18 26 l5 -7 l4 5 l5 -10 l4 8 l5 -5 l4 7 l5 -9 l4 6 l5 -4 l4 6" fill="none" stroke="#4ea1ff" stroke-width="1.3"/>
+      <circle cx="45" cy="72" r="28" fill="#1b1e25" stroke="#5a6273" stroke-width="2"/>
+      <circle cx="45" cy="72" r="8" fill="#2f3440"/>
     </g>
-    <g id="head">
-      <rect x="-10" y="0" width="20" height="8" rx="2" fill="#3a3f4b"/>
-      <circle cx="0" cy="16" r="10" fill="#262a33" stroke="#5a6273"/>
-      <circle cx="0" cy="18" r="5" fill="#fff3c4"/>
+    <g id="djm">
+      <rect x="0" y="0" width="90" height="120" rx="8" fill="#262a33" stroke="#4b5262"/>
+      <g fill="#3a4050"><circle cx="22" cy="20" r="5"/><circle cx="38" cy="20" r="5"/><circle cx="52" cy="20" r="5"/><circle cx="68" cy="20" r="5"/>
+      <circle cx="22" cy="38" r="5"/><circle cx="38" cy="38" r="5"/><circle cx="52" cy="38" r="5"/><circle cx="68" cy="38" r="5"/></g>
+      <g fill="#1b1e25" stroke="#4b5262"><rect x="19" y="54" width="6" height="50" rx="2"/><rect x="35" y="54" width="6" height="50" rx="2"/><rect x="49" y="54" width="6" height="50" rx="2"/><rect x="65" y="54" width="6" height="50" rx="2"/></g>
+      <g fill="#c9ced8"><rect x="15" y="80" width="14" height="6" rx="1"/><rect x="31" y="66" width="14" height="6" rx="1"/><rect x="45" y="88" width="14" height="6" rx="1"/><rect x="61" y="72" width="14" height="6" rx="1"/></g>
     </g>
   </defs>
 
-  <rect x="0" y="0" width="1000" height="580" rx="16" fill="#14161b"/>
+  <rect width="1000" height="540" rx="16" fill="#14161b"/>
 
-  <!-- Zones -->
-  <rect x="24" y="24" width="470" height="320" rx="12" fill="#191c22" stroke="#353a46" stroke-dasharray="6 5"/>
+    <rect x="24" y="24" width="372" height="492" rx="12" fill="#191c22" stroke="#353a46" stroke-dasharray="6 5"/>
   <text x="44" y="52" fill="#8b93a5" font-size="13" font-weight="600" letter-spacing="1.5">DJ BOOTH</text>
-  <rect x="524" y="24" width="452" height="532" rx="12" fill="#191c22" stroke="#353a46" stroke-dasharray="6 5"/>
-  <text x="544" y="52" fill="#8b93a5" font-size="13" font-weight="600" letter-spacing="1.5">FRONT OF HOUSE · LIGHT DESK</text>
-  <rect x="24" y="364" width="470" height="192" rx="12" fill="#111318" stroke="#353a46" stroke-dasharray="6 5"/>
-  <text x="44" y="392" fill="#8b93a5" font-size="13" font-weight="600" letter-spacing="1.5">DANCEFLOOR</text>
+  <rect x="424" y="24" width="552" height="492" rx="12" fill="#191c22" stroke="#353a46" stroke-dasharray="6 5"/>
+  <text x="444" y="52" fill="#8b93a5" font-size="13" font-weight="600" letter-spacing="1.5">FRONT OF HOUSE</text>
 
-  <!-- DJ booth devices -->
-  <g font-size="12" fill="#c9cfdb" text-anchor="middle">
-    <text x="86" y="82">CDJ 1</text>
-    <text x="170" y="82">CDJ 2</text>
-    <text x="260" y="82">DJM</text>
-    <text x="350" y="82">CDJ 3</text>
-    <text x="434" y="82">CDJ 4</text>
+    <use href="#cdj" x="55" y="80"/>
+  <use href="#djm" x="165" y="80"/>
+  <use href="#cdj" x="275" y="80"/>
+  <g fill="#c9ced8" font-size="14" text-anchor="middle">
+    <text x="100" y="222">CDJ 1</text><text x="210" y="222">DJM</text><text x="320" y="222">CDJ 2</text>
   </g>
-  <use href="#cdj" x="48" y="90"/>
-  <use href="#cdj" x="132" y="90"/>
-  <use href="#cdj" x="312" y="90"/>
-  <use href="#cdj" x="396" y="90"/>
-  <!-- mixer -->
-  <rect x="216" y="90" width="88" height="104" rx="7" fill="#262a33" stroke="#4b5262"/>
-  <g fill="#3a3f4b">
-    <circle cx="232" cy="106" r="5"/><circle cx="252" cy="106" r="5"/><circle cx="268" cy="106" r="5"/><circle cx="288" cy="106" r="5"/>
-    <circle cx="232" cy="124" r="5"/><circle cx="252" cy="124" r="5"/><circle cx="268" cy="124" r="5"/><circle cx="288" cy="124" r="5"/>
+  <g stroke="#4ea1ff" stroke-width="3" fill="none">
+    <line x1="100" y1="232" x2="100" y2="290"/>
+    <line x1="210" y1="232" x2="210" y2="290"/>
+    <line x1="320" y1="232" x2="320" y2="290"/>
   </g>
-  <g stroke="#1b1e25" stroke-width="5" stroke-linecap="round">
-    <line x1="232" y1="140" x2="232" y2="172"/><line x1="252" y1="140" x2="252" y2="172"/>
-    <line x1="268" y1="140" x2="268" y2="172"/><line x1="288" y1="140" x2="288" y2="172"/>
-  </g>
-  <g fill="#9aa3b5"><rect x="227" y="150" width="10" height="5" rx="1"/><rect x="247" y="160" width="10" height="5" rx="1"/><rect x="263" y="146" width="10" height="5" rx="1"/><rect x="283" y="156" width="10" height="5" rx="1"/></g>
-  <rect x="240" y="181" width="40" height="5" rx="2" fill="#1b1e25"/>
+  <rect x="55" y="290" width="310" height="44" rx="8" fill="#20242c" stroke="#4ea1ff" stroke-width="1.5"/>
+  <g fill="#3ddc84"><circle cx="100" cy="312" r="4"/><circle cx="210" cy="312" r="4"/><circle cx="320" cy="312" r="4"/><circle cx="345" cy="312" r="4"/></g>
+  <text x="210" y="356" fill="#c9ced8" font-size="14" text-anchor="middle">Switch or mixer LAN port</text>
 
-  <!-- DJ Link cables -->
-  <g stroke="#4ea1ff" stroke-width="2" fill="none" opacity="0.85" stroke-linejoin="round">
-    <path d="M86 194 V212 H72 V266"/>
-    <path d="M170 194 V220 H102 V266"/>
-    <path d="M260 194 V228 H132 V266"/>
-    <path d="M350 194 V236 H162 V266"/>
-    <path d="M434 194 V244 H192 V266"/>
+    <rect x="55" y="392" width="310" height="78" rx="10" fill="#14161b" stroke="#2f6d9e"/>
+  <text x="210" y="420" fill="#7cc4ff" font-size="15" font-weight="600" text-anchor="middle">Ethernet · Pro DJ Link</text>
+  <text x="210" y="442" fill="#c9ced8" font-size="13" text-anchor="middle">read-only: BPM, beats, phrases,</text>
+  <text x="210" y="460" fill="#c9ced8" font-size="13" text-anchor="middle">waveforms, track</text>
+
+    <rect x="470" y="76" width="460" height="300" rx="14" fill="#262a33" stroke="#4b5262"/>
+  <rect x="486" y="92" width="428" height="268" rx="6" fill="#0f1116"/>
+  <path d="M452 376 h496 l-14 14 h-468 z" fill="#3a3f4b"/>
+  <text x="830" y="414" fill="#e8ecf4" font-size="15" font-weight="600" text-anchor="middle">Laptop</text>
+
+    <line x1="365" y1="312" x2="540" y2="312" stroke="#4ea1ff" stroke-width="3"/>
+
+    <rect x="540" y="120" width="140" height="212" rx="8" fill="#1b1f2a" stroke="#ffb020" stroke-width="1.5"/>
+  <text x="610" y="148" fill="#ffb020" font-size="15" font-weight="700" text-anchor="middle">Boothmate</text>
+  <text x="610" y="190" fill="#e8ecf4" font-size="30" font-weight="700" text-anchor="middle">128</text>
+  <text x="610" y="208" fill="#8b93a5" font-size="11" text-anchor="middle">BPM</text>
+  <g fill="#2a3040"><rect x="560" y="222" width="22" height="8" rx="2" fill="#4ea1ff"/><rect x="586" y="222" width="22" height="8" rx="2"/><rect x="612" y="222" width="22" height="8" rx="2"/><rect x="638" y="222" width="22" height="8" rx="2"/></g>
+  <path d="M560 270 l6 -14 l6 22 l6 -28 l6 30 l6 -20 l6 16 l6 -24 l6 26 l6 -18 l6 12 l6 -8 l6 6 l6 -4 l6 2" fill="none" stroke="#3ddc84" stroke-width="1.6"/>
+
+    <rect x="760" y="120" width="140" height="212" rx="8" fill="#1b1f2a" stroke="#4b5262" stroke-width="1.5"/>
+  <text x="830" y="148" fill="#e8ecf4" font-size="15" font-weight="700" text-anchor="middle">grandMA3 onPC</text>
+  <g fill="#2a3040">
+    <rect x="776" y="162" width="24" height="24" rx="3" fill="#e5484d"/><rect x="806" y="162" width="24" height="24" rx="3" fill="#3d7bff"/><rect x="836" y="162" width="24" height="24" rx="3"/><rect x="866" y="162" width="20" height="24" rx="3" fill="#3ddc84"/>
+    <rect x="776" y="192" width="24" height="24" rx="3"/><rect x="806" y="192" width="24" height="24" rx="3"/><rect x="836" y="192" width="24" height="24" rx="3" fill="#ffb020"/><rect x="866" y="192" width="20" height="24" rx="3"/>
   </g>
-  <rect x="48" y="266" width="168" height="40" rx="6" fill="#20242c" stroke="#4ea1ff"/>
-  <g fill="#3ddc84"><circle cx="72" cy="286" r="3"/><circle cx="102" cy="286" r="3"/><circle cx="132" cy="286" r="3"/><circle cx="162" cy="286" r="3"/><circle cx="192" cy="286" r="3"/></g>
-  <text x="132" y="326" fill="#c9cfdb" font-size="12" text-anchor="middle">Switch or mixer LAN port</text>
+  <rect x="776" y="272" width="108" height="44" rx="6" fill="#14161b" stroke="#ffb020" stroke-dasharray="4 3"/>
+  <text x="830" y="291" fill="#ffb020" font-size="12" font-weight="600" text-anchor="middle">Boothmate</text>
+  <text x="830" y="306" fill="#ffb020" font-size="12" font-weight="600" text-anchor="middle">plugin (Lua)</text>
 
-  <!-- network to laptop -->
-  <path d="M216 286 H490 Q510 286 510 266 V190 Q510 170 530 170 H610" stroke="#4ea1ff" stroke-width="3" fill="none"/>
-  <circle cx="610" cy="170" r="4" fill="#4ea1ff"/>
-  <rect x="236" y="296" width="244" height="42" rx="6" fill="#14161b" stroke="#2f6d9e"/>
-  <text x="248" y="313" fill="#7cc4ff" font-size="12.5" font-weight="600">Ethernet · Pro DJ Link (read-only)</text>
-  <text x="248" y="330" fill="#9aa3b5" font-size="11.5">BPM, beats, phrases, waveforms, track</text>
-
-  <!-- laptop -->
-  <rect x="610" y="84" width="300" height="180" rx="8" fill="#262a33" stroke="#5a6273"/>
-  <rect x="620" y="94" width="280" height="160" rx="3" fill="#0c0e12"/>
-  <!-- onPC window -->
-  <rect x="626" y="100" width="150" height="148" rx="3" fill="#1d1f24" stroke="#3a3f4b"/>
-  <text x="634" y="114" fill="#f5b301" font-size="9.5" font-weight="700">grandMA3 onPC</text>
-  <g fill="#30343d">
-    <rect x="634" y="122" width="24" height="30" rx="2"/><rect x="662" y="122" width="24" height="30" rx="2"/><rect x="690" y="122" width="24" height="30" rx="2"/><rect x="718" y="122" width="24" height="30" rx="2"/><rect x="746" y="122" width="24" height="30" rx="2"/>
-    <rect x="634" y="158" width="24" height="30" rx="2"/><rect x="662" y="158" width="24" height="30" rx="2"/><rect x="690" y="158" width="24" height="30" rx="2"/><rect x="718" y="158" width="24" height="30" rx="2"/><rect x="746" y="158" width="24" height="30" rx="2"/>
+    <g stroke="#ffb020" stroke-width="3" fill="none">
+    <line x1="680" y1="190" x2="760" y2="190"/>
+    <line x1="680" y1="294" x2="776" y2="294"/>
   </g>
-  <g><rect x="634" y="122" width="24" height="4" fill="#e34b4b"/><rect x="662" y="122" width="24" height="4" fill="#3d6dff"/><rect x="690" y="122" width="24" height="4" fill="#3ddc84"/><rect x="718" y="158" width="24" height="4" fill="#f5b301"/></g>
-  <rect x="634" y="196" width="136" height="44" rx="2" fill="#30343d"/>
-  <circle cx="662" cy="218" r="12" fill="none" stroke="#f5b301" stroke-width="2"/><circle cx="700" cy="218" r="12" fill="none" stroke="#7cc4ff" stroke-width="2"/><circle cx="738" cy="218" r="12" fill="none" stroke="#d88cff" stroke-width="2"/>
-  <!-- Boothmate window -->
-  <rect x="782" y="100" width="112" height="148" rx="3" fill="#13161c" stroke="#3a3f4b"/>
-  <text x="790" y="114" fill="#e8ebf1" font-size="9.5" font-weight="700">Boothmate</text>
-  <text x="790" y="146" fill="#e8ebf1" font-size="26" font-weight="700">128</text>
-  <text x="845" y="146" fill="#8b93a5" font-size="9">BPM</text>
-  <g><rect x="790" y="154" width="22" height="7" rx="2" fill="#4ea1ff"/><rect x="815" y="154" width="22" height="7" rx="2" fill="#2b3446"/><rect x="840" y="154" width="22" height="7" rx="2" fill="#2b3446"/><rect x="865" y="154" width="22" height="7" rx="2" fill="#2b3446"/></g>
-  <path d="M790 196 l3 -10 l3 16 l3 -22 l3 26 l3 -18 l3 12 l3 -6 l3 14 l3 -20 l3 24 l3 -14 l3 8 l3 -16 l3 20 l3 -24 l3 18 l3 -8 l3 12 l3 -18 l3 22 l3 -12 l3 6 l3 -14 l3 10 l3 -6 l3 4" fill="none" stroke="#3ddc84" stroke-width="1.3"/>
-  <rect x="790" y="222" width="96" height="6" rx="2" fill="#f5b301" opacity="0.7"/>
-  <rect x="790" y="232" width="40" height="6" rx="2" fill="#3ddc84"/><rect x="834" y="232" width="52" height="6" rx="2" fill="#3ddc84" opacity="0.4"/>
-  <path d="M590 264 H930 L912 280 H608 Z" fill="#30343d" stroke="#5a6273"/>
-  <text x="760" y="300" fill="#e8ebf1" font-size="14" font-weight="700" text-anchor="middle">Laptop: grandMA3 onPC + Boothmate</text>
-  <text x="760" y="318" fill="#9aa3b5" font-size="12" text-anchor="middle">OSC and the Boothmate plugin, all on this computer</text>
+  <text x="720" y="180" fill="#ffd27a" font-size="13" font-weight="600" text-anchor="middle">OSC</text>
+  <text x="720" y="284" fill="#ffd27a" font-size="13" font-weight="600" text-anchor="middle">plugin</text>
 
-  <!-- MIDI controller -->
-  <rect x="556" y="384" width="236" height="120" rx="8" fill="#262a33" stroke="#5a6273"/>
+    <line x1="610" y1="332" x2="610" y2="440" stroke="#3ddc84" stroke-width="3"/>
+  <rect x="520" y="440" width="180" height="56" rx="8" fill="#262a33" stroke="#4b5262"/>
   <g>
-    <rect x="572" y="398" width="20" height="14" rx="2" fill="#e34b4b"/><rect x="598" y="398" width="20" height="14" rx="2" fill="#3d6dff"/><rect x="624" y="398" width="20" height="14" rx="2" fill="#3ddc84"/><rect x="650" y="398" width="20" height="14" rx="2" fill="#f5b301"/>
-    <rect x="676" y="398" width="20" height="14" rx="2" fill="#5a2020"/><rect x="702" y="398" width="20" height="14" rx="2" fill="#1c2a5c"/><rect x="728" y="398" width="20" height="14" rx="2" fill="#3a3f4b"/><rect x="754" y="398" width="20" height="14" rx="2" fill="#3a3f4b"/>
+    <rect x="534" y="452" width="16" height="12" rx="2" fill="#e5484d"/><rect x="554" y="452" width="16" height="12" rx="2" fill="#3d7bff"/><rect x="574" y="452" width="16" height="12" rx="2" fill="#3ddc84"/><rect x="594" y="452" width="16" height="12" rx="2" fill="#ffb020"/>
+    <rect x="614" y="452" width="16" height="12" rx="2" fill="#5a3030"/><rect x="634" y="452" width="16" height="12" rx="2" fill="#2a3040"/><rect x="654" y="452" width="16" height="12" rx="2" fill="#2a3040"/><rect x="674" y="452" width="16" height="12" rx="2" fill="#2a3040"/>
+    <rect x="534" y="470" width="16" height="12" rx="2" fill="#2a3040"/><rect x="554" y="470" width="16" height="12" rx="2" fill="#ffb020"/><rect x="574" y="470" width="16" height="12" rx="2" fill="#2a3040"/><rect x="594" y="470" width="16" height="12" rx="2" fill="#3d7bff"/>
+    <rect x="614" y="470" width="16" height="12" rx="2" fill="#2a3040"/><rect x="634" y="470" width="16" height="12" rx="2" fill="#2a3040"/><rect x="654" y="470" width="16" height="12" rx="2" fill="#e5484d"/><rect x="674" y="470" width="16" height="12" rx="2" fill="#2a3040"/>
   </g>
-  <g stroke="#14161b" stroke-width="5" stroke-linecap="round">
-    <line x1="582" y1="424" x2="582" y2="490"/><line x1="608" y1="424" x2="608" y2="490"/><line x1="634" y1="424" x2="634" y2="490"/><line x1="660" y1="424" x2="660" y2="490"/>
-    <line x1="686" y1="424" x2="686" y2="490"/><line x1="712" y1="424" x2="712" y2="490"/><line x1="738" y1="424" x2="738" y2="490"/><line x1="764" y1="424" x2="764" y2="490"/>
-  </g>
-  <g fill="#c9cfdb"><rect x="575" y="436" width="14" height="6" rx="1"/><rect x="601" y="470" width="14" height="6" rx="1"/><rect x="627" y="452" width="14" height="6" rx="1"/><rect x="653" y="480" width="14" height="6" rx="1"/><rect x="679" y="484" width="14" height="6" rx="1"/><rect x="705" y="484" width="14" height="6" rx="1"/><rect x="731" y="484" width="14" height="6" rx="1"/><rect x="757" y="484" width="14" height="6" rx="1"/></g>
-  <text x="674" y="526" fill="#e8ebf1" font-size="13" font-weight="700" text-anchor="middle">MIDI controller</text>
-  <text x="674" y="543" fill="#9aa3b5" font-size="11.5" text-anchor="middle">e.g. APC mini, X-Touch, a DIY wing</text>
-  <!-- USB MIDI -->
-  <path d="M578 384 V296 Q578 280 594 276" stroke="#3ddc84" stroke-width="3" fill="none"/>
-  <text x="592" y="352" fill="#3ddc84" font-size="12.5" font-weight="600">USB MIDI</text>
-  <text x="592" y="368" fill="#9aa3b5" font-size="11.5">keys + faders in, LEDs + motor faders back</text>
-
-  <!-- MA output device -->
-  <rect x="824" y="400" width="128" height="58" rx="8" fill="#262a33" stroke="#f5b301"/>
-  <circle cx="846" cy="429" r="9" fill="#14161b" stroke="#9aa3b5"/><circle cx="872" cy="429" r="9" fill="#14161b" stroke="#9aa3b5"/>
-  <text x="890" y="425" fill="#e8ebf1" font-size="11" font-weight="700">DMX-key</text>
-  <text x="890" y="440" fill="#9aa3b5" font-size="10.5">or node</text>
-  <text x="888" y="478" fill="#9aa3b5" font-size="11" text-anchor="middle">unlocks onPC output</text>
-  <path d="M926 274 V400" stroke="#f5b301" stroke-width="3" fill="none"/>
-  <text x="918" y="390" fill="#f5b301" font-size="12" font-weight="600" text-anchor="end">USB</text>
-
-  <!-- DMX to lights -->
-  <path d="M824 440 H800 Q808 440 808 452 V552 Q808 560 800 560 H520 Q504 560 504 548 V486 Q504 472 490 472 H476" stroke="#f5b301" stroke-width="3" fill="none"/>
-  <rect x="356" y="460" width="120" height="24" rx="5" fill="#14161b" stroke="#a37600"/>
-  <text x="416" y="477" fill="#f5b301" font-size="12" font-weight="600" text-anchor="middle">DMX / Art-Net</text>
-
-  <!-- lights -->
-  <line x1="44" y1="414" x2="340" y2="414" stroke="#3a3f4b" stroke-width="4"/>
-  <path d="M80 440 L40 540 H120 Z" fill="url(#beam)"/>
-  <path d="M150 440 L130 540 H220 Z" fill="url(#beamB)"/>
-  <path d="M220 440 L230 540 H300 Z" fill="url(#beamM)"/>
-  <path d="M290 440 L250 540 H340 Z" fill="url(#beam)"/>
-  <use href="#head" x="80" y="416"/>
-  <use href="#head" x="150" y="416"/>
-  <use href="#head" x="220" y="416"/>
-  <use href="#head" x="290" y="416"/>
+  <text x="624" y="432" fill="#3ddc84" font-size="13" font-weight="600">USB MIDI</text>
+  <text x="720" y="462" fill="#e8ecf4" font-size="15" font-weight="600">MIDI controller</text>
+  <text x="720" y="482" fill="#c9ced8" font-size="13">keys and faders in,</text>
+  <text x="720" y="499" fill="#c9ced8" font-size="13">LEDs and motor faders back</text>
 </svg>
