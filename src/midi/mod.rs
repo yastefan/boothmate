@@ -311,7 +311,12 @@ fn handle_input(app: &Arc<App>, d: &mut Device, bytes: &[u8]) {
     let mut read_only = false;
     let mut through_zero = false;
     let mut name = String::new();
+    let mut autopilot_key = false;
     app.update(|st| {
+        if crate::autopilot::on_midi(st, &d.id, &input) {
+            autopilot_key = true;
+            return;
+        }
         let control = mapping::resolve(st, &d.id, d.profile.as_ref(), &input.addr);
         let generic = d
             .profile
@@ -322,6 +327,11 @@ fn handle_input(app: &Arc<App>, d: &mut Device, bytes: &[u8]) {
         actions = mapping::on_input(st, &d.id, &control, generic, input, step);
         pick = st.ma_keys.pick.take();
         read_only = st.connections.profile_fallback;
+        if let Some(a) = actions.first() {
+            let exec = mapping::action_exec(a);
+            st.autopilot
+                .touched(Some(exec), format!("{} on executor {exec}", control.name));
+        }
         if !read_only {
             for a in &actions {
                 through_zero |= mapping::apply_local(st, a);
@@ -332,6 +342,10 @@ fn handle_input(app: &Arc<App>, d: &mut Device, bytes: &[u8]) {
                 Some("grandMA3 version without verified profile: MIDI is read-only".into());
         }
     });
+    if autopilot_key {
+        d.sent.remove(crate::autopilot::KEY_LED);
+        return;
+    }
     // Many controllers light their own LED on press or release (and hardware toggles keep their
     // own state), so the LED may no longer show what Boothmate sent last. Send the feedback
     // again now and once more after the controller is done with the press.
@@ -408,6 +422,30 @@ fn send_feedback(
                 });
             }
             d.sent.insert(c.name.clone(), msgs);
+        }
+    }
+    // The autopilot key: lit while running, dim (if the device has no dim, off) while paused.
+    if let Some(k) = &st.autopilot.rules.key {
+        let value = match (st.autopilot.rules.on, st.autopilot.view.state.as_str()) {
+            (false, _) => 0,
+            (true, "paused") => 32,
+            _ => 127,
+        };
+        for (port, d) in devices.iter_mut() {
+            if d.id != k.device || !d.output || port == TEST_PORT {
+                continue;
+            }
+            let msgs = vec![k.midi.encode(value)];
+            if d.sent.get(crate::autopilot::KEY_LED) == Some(&msgs) {
+                continue;
+            }
+            for bytes in &msgs {
+                let _ = cmd.send(ports::Cmd::Send {
+                    port: port.clone(),
+                    bytes: bytes.clone(),
+                });
+            }
+            d.sent.insert(crate::autopilot::KEY_LED.to_string(), msgs);
         }
     }
     shown.retain(|_, m| !m.is_empty());

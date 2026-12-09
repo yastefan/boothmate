@@ -415,6 +415,16 @@ pub enum Action {
     },
 }
 
+/// The executor an action goes to.
+pub fn action_exec(a: &Action) -> u32 {
+    match *a {
+        Action::Key { exec, .. }
+        | Action::Tap { exec, .. }
+        | Action::Fader { exec, .. }
+        | Action::Encoder { exec, .. } => exec,
+    }
+}
+
 /// The control an input belongs to: from the profile, an existing mapping, or a new generic one.
 pub fn resolve(st: &State, device: &str, profile: Option<&DeviceProfile>, addr: &Addr) -> Control {
     if let Some(c) = profile.and_then(|p| p.controls.iter().find(|c| c.addr.as_ref() == Some(addr)))
@@ -824,8 +834,8 @@ pub fn device_feedback(
     let table = st.midi.colors.get(device).map(Vec::as_slice).unwrap_or(&[]);
     let keys = st.midi.keys.get(device).copied().unwrap_or_default();
     let waiting = st.ma_keys.armed() && st.modules.ma_keys && keys.enabled;
-    let blink = (waiting && keys.led.is_none())
-        .then(|| crate::ma_keys::blink_on(crate::state::now_ms()));
+    let blink =
+        (waiting && keys.led.is_none()).then(|| crate::ma_keys::blink_on(crate::state::now_ms()));
     let fixed = keys.led.filter(|_| waiting);
     let target = st.ma_keys.keyword.as_deref().map(crate::ma_keys::target);
     let shown = |m: &Mapping| {

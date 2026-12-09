@@ -59,6 +59,14 @@ pub async fn run(app: Arc<App>) {
                         crate::midi::mapping::learn_from_osc(st, &ev);
                         refresh |=
                             switches_playback(st, &ev) || crate::state::state_unknown_after(&ev);
+                        if let crate::state::OscEvent::SequenceKey { seq, .. }
+                        | crate::state::OscEvent::SequenceFader { seq, .. } = &ev
+                        {
+                            if !st.autopilot.owns(*seq) {
+                                st.autopilot
+                                    .touched(None, format!("sequence {seq} in grandMA3"));
+                            }
+                        }
                         st.apply_osc(ev);
                     }
                     None => {
