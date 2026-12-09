@@ -833,14 +833,14 @@ local AP_LEVELS = { { 1, "Calm" }, { 2, "Groove" }, { 3, "Build" }, { 3.5, "Pre-
 local AP_PALETTES = { "Palette 1", "Palette 2", "Palette 3" }
 local AP_MAX_FADE = 60
 
--- Cue numbers are stored times 1000 on some versions; cue 0 (CueZero) and the OffCue are left out.
+-- cue.no is the cue number times 1000 (cue 3.5 reads 3500, checked in onPC 2.5.1.1). Cue 0
+-- (CueZero) and the OffCue (no number) are children of class Cue too and are left out.
 local function cueNumber(cue)
   local name = field(cue, "name")
   if name == "OffCue" or name == "CueZero" then return nil end
   local n = tonumber(field(cue, "no"))
   if n == nil then return nil end
-  -- Stored times 1000 (cue 3.5 = 3500): numbers from 1000 up are read that way.
-  if n >= 1000 then n = n / 1000 end
+  n = n / 1000
   if n <= 0 then return nil end
   return n
 end
@@ -933,7 +933,9 @@ local function apCreate(msg)
     if no then used[no] = true end
     if tostring(field(seq, "name") or "") == name then return nil, "a sequence named " .. name .. " exists" end
   end
-  if not S.programmerEmpty() then
+  local empty = S.programmerEmpty()
+  if empty == nil then return nil, "cannot read the programmer in this grandMA3 version" end
+  if not empty then
     return nil, "the programmer is not empty: clear it first, so nothing is stored into the new cues"
   end
   local n = 101
@@ -951,13 +953,25 @@ local function apCreate(msg)
   return n
 end
 
--- True when nothing is in the programmer. grandMA3 has no direct Lua call for this; the
--- programmer's children (one per fixture with values) are counted, a selection alone is fine.
+-- True when no channel has programmer values (a selection alone is fine), nil when grandMA3
+-- cannot tell. Every patched subfixture's UI channels are read with GetProgPhaser: a channel
+-- has values when one of its active masks is set (like the gma3-mcp bridge does it).
 function S.programmerEmpty()
-  local ok, prog = pcall(Programmer)
-  if not ok or prog == nil then return true end
-  local n = tonumber(call(prog, "Count")) or #kids(prog)
-  return n == 0
+  local okN, n = pcall(GetSubfixtureCount)
+  if not okN or type(n) ~= "number" then return nil end
+  for i = 0, math.floor(n) - 1 do
+    local okU, uis = pcall(GetUIChannels, i, false)
+    if okU and type(uis) == "table" then
+      for _, ui in ipairs(uis) do
+        local okP, p = pcall(GetProgPhaser, ui, false)
+        if okP and type(p) == "table" then
+          local mask = (tonumber(p.mask_active_value) or 0) + (tonumber(p.mask_active_phaser) or 0) + (tonumber(p.mask_individual) or 0)
+          if mask ~= 0 then return false end
+        end
+      end
+    end
+  end
+  return true
 end
 
 local function handle(cl, line)

@@ -75,7 +75,7 @@ local function apSequence(no, name, cues)
   function s:Children()
     local t = { { no = 0, name = "CueZero" } }
     for _, c in ipairs(self.cueList) do t[#t + 1] = c end
-    t[#t + 1] = { no = 1000000, name = "OffCue" }
+    table.insert(t, 1, { name = "OffCue" }) -- no number, like onPC
     return t
   end
   function s:IsRunningPlayback() return self.current ~= nil end
@@ -96,8 +96,12 @@ function sequencePool:Children()
 end
 local apCommands = {}
 local programmerCount = tonumber(os.getenv("FAKE_MA3_PROGRAMMER") or "0") or 0
-Programmer = function()
-  return { Count = function() return programmerCount end }
+-- Programmer values as GetProgPhaser reports them: 8 subfixtures with 3 UI channels each.
+GetSubfixtureCount = function() return 8 end
+GetUIChannels = function(i) return { i * 3, i * 3 + 1, i * 3 + 2 } end
+GetProgPhaser = function(ui)
+  local set = ui < programmerCount
+  return { mask_active_value = set and 1 or 0, mask_active_phaser = 0, mask_individual = 0 }
 end
 
 local group = object("Group", "14.14.1.6.1", { no = 1, name = "Spots" })
