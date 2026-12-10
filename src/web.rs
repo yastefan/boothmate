@@ -76,6 +76,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/autopilot/learn", post(learn_autopilot))
         .route("/api/autopilot/create", post(create_autopilot))
         .route("/api/autopilot/palette", post(palette_autopilot))
+        .route("/api/autopilot/look", post(look_autopilot))
         .route("/api/timecode", post(set_timecode))
         .route("/api/log", post(recent_log))
         .route("/api/modules", post(set_modules))
@@ -686,6 +687,19 @@ async fn palette_autopilot(Ax(app): Ax<Arc<App>>, Json(r): Json<ApPalette>) -> i
     match crate::autopilot::pick_palette(&app, r.cue) {
         Ok(()) => (StatusCode::OK, "ok".to_string()),
         Err(e) => (StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ApLook {
+    /// Look sequence to switch to and keep, none = rotate again.
+    seq: Option<u32>,
+}
+
+async fn look_autopilot(Ax(app): Ax<Arc<App>>, Json(r): Json<ApLook>) -> impl IntoResponse {
+    match crate::autopilot::pick_look(&app, r.seq) {
+        Ok(()) => (StatusCode::OK, "ok".to_string()),
+        Err(e) => (StatusCode::BAD_REQUEST, e),
     }
 }
 

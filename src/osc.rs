@@ -69,6 +69,7 @@ pub async fn run(app: Arc<App>) {
                             if st.autopilot.palette.as_ref().is_some_and(|p| p.seq == *seq) {
                                 st.autopilot.palette_key(action, *state, text);
                             }
+                            st.autopilot.look_key(*seq, action, *state);
                         }
                         if let crate::state::OscEvent::SequenceKey { seq, .. }
                         | crate::state::OscEvent::SequenceFader { seq, .. } = &ev

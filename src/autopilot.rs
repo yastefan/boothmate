@@ -397,6 +397,15 @@ pub struct AutopilotState {
     /// Palette cue the autopilot called last, so its own command is not taken for a pick.
     #[serde(skip)]
     pub palette_cue: Option<f32>,
+    /// Look picked by hand (in grandMA3 or the web UI): the levels go on in it, but it does
+    /// not rotate until released.
+    pub look_lock: Option<u32>,
+    /// Look the autopilot runs, so its own commands are not taken for a pick.
+    #[serde(skip)]
+    pub look_cur: Option<u32>,
+    /// When the running look was switched off in grandMA3 (ms): rotate to another one.
+    #[serde(skip)]
+    pub look_off: u64,
     /// When the plugin last read the sequences (ms), none = never.
     pub scanned: Option<u64>,
     pub view: View,
@@ -452,6 +461,32 @@ impl AutopilotState {
         }
     }
 
+    /// A look sequence changed in grandMA3: starting a look other than the running one picks
+    /// and keeps it, switching the running look off releases it and rotates.
+    pub fn look_key(&mut self, seq: u32, action: &str, state: i32) {
+        if !self.looks.iter().any(|l| l.seq == seq) {
+            return;
+        }
+        if action == "Off" {
+            if Some(seq) == self.look_cur {
+                if self.look_lock.take().is_some() {
+                    crate::log::info(&format!("autopilot: look {seq} released in grandMA3"));
+                }
+                self.look_off = crate::state::now_ms();
+            } else if self.look_lock == Some(seq) {
+                self.look_lock = None;
+            }
+            return;
+        }
+        if state == 0 || !crate::state::key_starts(action) {
+            return;
+        }
+        if Some(seq) != self.look_cur && self.look_lock != Some(seq) {
+            crate::log::info(&format!("autopilot: look {seq} picked in grandMA3"));
+            self.look_lock = Some(seq);
+        }
+    }
+
     /// Whether `seq` is one of the autopilot's own sequences.
     pub fn owns(&self, seq: u32) -> bool {
         self.looks.iter().any(|l| l.seq == seq)
@@ -501,6 +536,7 @@ pub struct Engine {
     recent: Vec<u32>,
     pause: Option<Pause>,
     seen_touch: u64,
+    seen_look_off: u64,
     /// The next commands re-send everything (after a pause, reconnect or switching on).
     dirty: bool,
     was_on: bool,
@@ -539,6 +575,7 @@ impl Engine {
             recent: vec![],
             pause: None,
             seen_touch: 0,
+            seen_look_off: 0,
             dirty: true,
             was_on: false,
             frozen: false,
@@ -943,9 +980,16 @@ impl Engine {
         let level_change = self.level.is_some_and(|l| l != pos.level);
         let held =
             beat.saturating_sub(self.look_beat) >= rules.hold_bars * 4 || beat < self.look_beat;
+        let locked = st
+            .look_lock
+            .filter(|s| st.looks.iter().any(|l| l.seq == *s));
+        let off_in_ma = st.look_off > self.seen_look_off;
+        self.seen_look_off = st.look_off;
+        let picked = locked.is_some_and(|s| self.look != Some(s));
         let rotate = track_change
             || self.look.is_none()
             || look_gone
+            || off_in_ma
             || (natural
                 && held
                 && if rules.rotate_every == 0 {
@@ -957,7 +1001,9 @@ impl Engine {
         let mut out = vec![];
         let old_look = self.look;
         let old_level = self.level;
-        if rotate {
+        if let Some(s) = locked {
+            self.look = Some(s);
+        } else if rotate {
             if let Some(next) = self.pick_look(rules, &st.looks, pos.level) {
                 self.look = Some(next);
             }
@@ -979,7 +1025,7 @@ impl Engine {
         let f = &rules.fade;
         let fade = if track_change {
             f.track
-        } else if jumped || look_gone {
+        } else if jumped || look_gone || picked || off_in_ma {
             f.rotate
         } else if cue == PRE_ROLL_CUE && self.cue != Some(PRE_ROLL_CUE) {
             // The pre-roll builds up over the beats left before the peak.
@@ -1101,6 +1147,11 @@ pub fn on_scan(st: &mut crate::state::State, mut scan: Scan) {
     st.autopilot.looks = scan.looks;
     st.autopilot.palette = scan.palette.filter(|p| p.seq > 0);
     let ap = &mut st.autopilot;
+    if let Some(s) = ap.look_lock {
+        if !ap.looks.iter().any(|l| l.seq == s) {
+            ap.look_lock = None;
+        }
+    }
     if let Some(c) = ap.palette_lock {
         if !ap.palette.as_ref().is_some_and(|p| p.cues.contains(&c)) {
             ap.palette_lock = None;
@@ -1153,6 +1204,25 @@ pub fn pick_palette(app: &App, cue: Option<f32>) -> Result<(), String> {
         None if cue.is_none() => Ok(()),
         None => Err(err.unwrap_or_default()),
     }
+}
+
+/// A look picked in the web UI: the autopilot switches to it at the current level (rotate
+/// fade) and keeps it. `None` releases it: the next rotation picks again.
+pub fn pick_look(app: &App, seq: Option<u32>) -> Result<(), String> {
+    let mut err = None;
+    app.update(|st| {
+        let ap = &mut st.autopilot;
+        match seq {
+            None => ap.look_lock = None,
+            Some(s) if ap.looks.iter().any(|l| l.seq == s) => {
+                ap.look_lock = Some(s);
+                // A pick is an order: end a pause for manual input.
+                ap.resume_now = true;
+            }
+            Some(s) => err = Some(format!("Sequence {s} is not a look.")),
+        }
+    });
+    err.map_or(Ok(()), Err)
 }
 
 /// A MIDI input: the autopilot key, or a key to learn. True if it was used up.
@@ -1227,6 +1297,7 @@ pub async fn run(app: Arc<App>) {
                 vec![]
             };
             st.autopilot.palette_cue = engine.palette_cue;
+            st.autopilot.look_cur = engine.look;
             st.autopilot.resume_now = false;
             (outs, ok, engine.view.clone(), st.autopilot.rules.clone())
         };

@@ -658,3 +658,78 @@ fn palette_cue_from_osc_text() {
     assert_eq!(palette_cue_of("AP Palette"), None);
     assert_eq!(palette_cue_of("AP Palette;Blue"), None);
 }
+
+#[test]
+fn a_picked_look_stays_until_released() {
+    let mut r = Rig::new(rules());
+    r.load(101, Some(warehouse()));
+    r.play(1, 40);
+    let first = r.e.look.unwrap();
+    let other = [211, 212].into_iter().find(|s| *s != first).unwrap();
+    let rot = Fades::default().rotate;
+    // Picked in the web UI: the old look goes, the new one starts at the current level.
+    r.st.look_lock = Some(other);
+    let out = r.at(41);
+    let cue = r.e.cue.unwrap();
+    assert_eq!(
+        out,
+        vec![
+            Cmd::Off {
+                seq: first,
+                fade: rot
+            },
+            go(other, cue, rot)
+        ]
+    );
+    // No rotation over many phrases, and a track change keeps it.
+    let out = r.play(42, 600);
+    assert!(out
+        .iter()
+        .all(|(_, c)| matches!(c, Cmd::Go { seq, .. } if *seq == other || *seq == 300)));
+    r.load(202, Some(warehouse()));
+    let out = r.at(1);
+    assert!(out.iter().all(|c| !matches!(c, Cmd::Off { .. })));
+    assert!(out
+        .iter()
+        .any(|c| matches!(c, Cmd::Go { seq, .. } if *seq == other)));
+
+    // grandMA3: the running look echoed back is no pick, another look is.
+    r.st.look_cur = r.e.look;
+    r.st.look_key(other, "Goto", 1);
+    assert_eq!(r.st.look_lock, Some(other));
+    r.st.look_key(213, "Go+", 1);
+    assert_eq!(r.st.look_lock, Some(213));
+    r.at(2);
+    assert_eq!(r.e.look, Some(213));
+
+    // Switched off in grandMA3: released, and the autopilot moves on to another look.
+    r.st.look_cur = r.e.look;
+    r.st.look_key(213, "Off", 1);
+    assert_eq!(r.st.look_lock, None);
+    let out = r.at(3);
+    assert!(out.iter().any(
+        |c| matches!(c, Cmd::Go { seq, fade, .. } if *seq != 213 && *seq != 300 && *fade == rot)
+    ));
+    assert_ne!(r.e.look, Some(213));
+}
+
+#[test]
+fn look_off_releases_only_the_picked_look() {
+    let mut r = Rig::new(rules());
+    r.st.look_lock = Some(212);
+    r.st.look_cur = Some(212);
+    // The autopilot's own Off of the old look keeps the pick.
+    r.st.look_key(211, "Off", 1);
+    assert_eq!(r.st.look_lock, Some(212));
+    assert_eq!(r.st.look_off, 0);
+    r.st.look_key(212, "Off", 1);
+    assert_eq!(r.st.look_lock, None);
+    assert!(r.st.look_off > 0);
+    // Autopilot off (nothing runs): Off of the picked look still releases it.
+    r.st.look_lock = Some(213);
+    r.st.look_key(213, "Off", 1);
+    assert_eq!(r.st.look_lock, None);
+    // Unknown sequences are ignored.
+    r.st.look_key(999, "Go+", 1);
+    assert_eq!(r.st.look_lock, None);
+}
