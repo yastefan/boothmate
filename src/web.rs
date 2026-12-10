@@ -72,6 +72,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/autopilot/scan", post(scan_autopilot))
         .route("/api/autopilot/learn", post(learn_autopilot))
         .route("/api/autopilot/create", post(create_autopilot))
+        .route("/api/autopilot/palette", post(palette_autopilot))
         .route("/api/timecode", post(set_timecode))
         .route("/api/log", post(recent_log))
         .route("/api/modules", post(set_modules))
@@ -670,6 +671,19 @@ async fn scan_autopilot(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
     }
     crate::autopilot::request_scan(&app);
     (StatusCode::OK, "ok".to_string())
+}
+
+#[derive(Deserialize)]
+struct ApPalette {
+    /// Palette cue to call and keep, none = back to one per track.
+    cue: Option<f32>,
+}
+
+async fn palette_autopilot(Ax(app): Ax<Arc<App>>, Json(r): Json<ApPalette>) -> impl IntoResponse {
+    match crate::autopilot::pick_palette(&app, r.cue) {
+        Ok(()) => (StatusCode::OK, "ok".to_string()),
+        Err(e) => (StatusCode::CONFLICT, e),
+    }
 }
 
 #[derive(Deserialize)]

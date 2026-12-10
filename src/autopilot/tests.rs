@@ -619,3 +619,42 @@ fn waits_for_track_data_before_falling_back() {
     assert!(r.play(2, 10).is_empty());
     assert_eq!(r.at(12)[0], go(211, 3.0, 6.0));
 }
+
+#[test]
+fn a_picked_palette_stays_over_track_changes() {
+    let mut r = Rig::new(rules());
+    r.load(101, Some(warehouse()));
+    r.play(1, 100);
+    // The autopilot's own palette cue (1) coming back over OSC is not a pick.
+    r.st.palette_cue = r.e.palette_cue;
+    r.st.palette_key("Goto", 1, "AP Palette;1 Amber");
+    assert_eq!(r.st.palette_lock, None);
+    // Cue 3 called in grandMA3: locked, nothing re-sent.
+    r.st.palette_key("Goto", 1, "AP Palette;3 Red");
+    assert_eq!(r.st.palette_lock, Some(3.0));
+    assert!(r
+        .at(101)
+        .iter()
+        .all(|c| !matches!(c, Cmd::Go { seq: 300, .. })));
+    assert_eq!(r.e.view.palette.as_deref(), Some("Red"));
+    r.load(202, Some(warehouse()));
+    let out = r.at(1);
+    assert!(out.iter().any(|c| matches!(c, Cmd::Go { seq: 212, .. })));
+    assert!(out.iter().all(|c| !matches!(c, Cmd::Go { seq: 300, .. })));
+    // Releases and pressed keys without a cue change nothing else.
+    r.st.palette_key("Go+", 0, "AP Palette;2 Blue");
+    assert_eq!(r.st.palette_lock, Some(3.0));
+    r.st.palette_key("Off", 1, "AP Palette");
+    assert_eq!(r.st.palette_lock, None);
+    r.load(303, Some(warehouse()));
+    let out = r.at(1);
+    assert!(out.iter().any(|c| matches!(c, Cmd::Go { seq: 300, .. })));
+}
+
+#[test]
+fn palette_cue_from_osc_text() {
+    assert_eq!(palette_cue_of("AP Palette;2 Blue"), Some(2.0));
+    assert_eq!(palette_cue_of("AP Palette;3.5"), Some(3.5));
+    assert_eq!(palette_cue_of("AP Palette"), None);
+    assert_eq!(palette_cue_of("AP Palette;Blue"), None);
+}

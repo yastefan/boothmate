@@ -419,6 +419,11 @@
   .pal { display: flex; gap: 8px; flex-wrap: wrap; }
   .palc { background: #22262e; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
   .palc.act { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+  button.palc { color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+  button.palc:hover:not(:disabled) { border-color: var(--accent, #4a90d9); }
+  .palc.lock { border-color: var(--warn, #f0b429); box-shadow: inset 0 0 0 1px var(--warn, #f0b429); }
+  .palc.lock::after { content: " · kept"; color: var(--warn, #f0b429); }
+  .palc.auto { color: var(--muted, #8a93a3); }
   .aphist { font: 12px/1.6 ui-monospace, Menlo, monospace; color: #9fd7b5; }
   .aphist time { color: var(--muted); margin-right: 10px; }
   @media (max-width: 760px) { .seqr { grid-template-columns: minmax(0, 1fr); } .fd { grid-template-columns: 120px minmax(0, 1fr) 64px; } }
@@ -1942,7 +1947,7 @@ function renderAutopilot(st) {
     <div><small>Source</small><b>${src}</b><span class="s">${r.player == null ? "tempo master" : "fixed player"} · ${apBpm(st).toFixed(2)} BPM</span></div>
     <div>${where}</div>
     <div><small>Energy</small><b>${v.level ? lvl(v.level) + LEVELS[v.level - 1] : "–"}</b><span class="s">${v.pre_roll ? "pre-roll into the peak" : v.source === "bars" ? "fixed level" : v.kind ? "from " + esc(v.phrase) : ""}</span></div>
-    <div><small>Look · Palette</small><b>${esc(v.look ? v.look.replace(r.prefix, "") : "–")}</b><span class="s">${v.seq ? `Seq ${v.seq} cue ${fmtNum(v.cue)}` : ""}${v.palette ? ` · palette “${esc(v.palette)}”` : ""}</span></div>`);
+    <div><small>Look · Palette</small><b>${esc(v.look ? v.look.replace(r.prefix, "") : "–")}</b><span class="s">${v.seq ? `Seq ${v.seq} cue ${fmtNum(v.cue)}` : ""}${v.palette ? ` · palette “${esc(v.palette)}”${ap.palette_lock != null ? " (kept)" : ""}` : ""}</span></div>`);
   const next = v.next.map((n, i) => `<div class="ev${i === 0 && n.level === 4 && n.beats <= 16 ? " soon" : ""}">${lvl(n.level)}${esc(n.text)}<b>in ${n.beats} beat${n.beats === 1 ? "" : "s"}</b></div>`);
   if (state === "paused") next.unshift(`<div class="ev pause"><span>${esc(v.pause || "Paused")}</span><button data-ap-resume>Resume</button></div>`);
   else next.push(`<div class="ev"><span class="muted">Manual input</span><b>${ap.touch ? ago(ap.touch.at) : "none"}</b></div>`);
@@ -1990,7 +1995,7 @@ function renderAutopilot(st) {
     <div class="cues">${[[1, "Calm"], [2, "Groove"], [3, "Build"], [3.5, "Pre-roll"], [4, "Peak"]].map(([c, n]) => cueTile(l, c, n)).join("")}</div></div>`);
   const p = ap.palette;
   rows.push(p ? `<div class="seqr"><div class="sh"><b>${esc(p.name)}</b><span>Sequence ${p.seq} · palette${r.palette_on ? "" : " (off)"}</span></div>
-    <div class="pal">${(p.cues || []).map((c, i) => `<span class="palc ${v.palette && (p.names[i] || "") === v.palette ? "act" : ""}">${fmtNum(c)} ${esc(p.names[i] || "")}</span>`).join("") || `<span class="muted">No cues yet.</span>`}</div></div>`
+    <div class="pal">${(p.cues || []).map((c, i) => `<button class="palc ${ap.palette_lock === c ? "lock" : v.palette && (p.names[i] || "") === v.palette ? "act" : ""}" data-palcue="${c}" title="${ap.palette_lock === c ? "Click to change the palette again on each track" : "Call this palette now and keep it over track changes"}" ${ap.supported && st.connections.plugin_connected ? "" : "disabled"}>${fmtNum(c)} ${esc(p.names[i] || "")}</button>`).join("") || `<span class="muted">No cues yet.</span>`}${ap.palette_lock != null ? `<button class="palc auto" data-palcue="">Per track again</button>` : ""}<span class="muted" style="flex-basis:100%;font-size:12px">Click a palette, or call its cue in grandMA3, to keep it over track changes. Switch the palette sequence off in grandMA3 to change it per track again.</span></div></div>`
     : `<div class="seqr"><div class="sh"><b class="muted">${esc(r.palette)}</b><span>no palette sequence</span></div><span class="muted">Optional: one cue per colour palette, called on every track change.</span></div>`);
   setHtml($("ap-looks"), (ap.looks.length ? "" : `<p class="hint" style="margin:0">No look sequences yet. Name sequences “${esc(r.prefix)}…” in grandMA3, or create one with New look.</p>`) + rows.join(""));
   $("ap-scan-info").textContent = !st.connections.plugin_connected ? "The grandMA3 plugin is not connected." : !ap.supported ? "Needs plugin 0.7.1: update it in the grandMA3 tab." : ap.scanned ? `${plural(ap.looks.length, "look")}, read ${ago(ap.scanned)}` : "";
@@ -2039,6 +2044,12 @@ $("ap-new").onclick = async () => {
   const name = await ask(`Name of the new look (the sequence is called “${last.autopilot.rules.prefix}<name>”). grandMA3 creates it on the next free number from 101 with empty cues 1 Calm, 2 Groove, 3 Build, 3.5 Pre-roll and 4 Peak. The programmer must be empty.`, { input: "" });
   if (name && name.trim()) post("/api/autopilot/create", { name: name.trim() });
 };
+$("ap-looks").addEventListener("click", e => {
+  const b = e.target.closest("[data-palcue]");
+  if (!b || b.disabled) return;
+  const c = b.dataset.palcue === "" ? null : Number(b.dataset.palcue);
+  post("/api/autopilot/palette", { cue: c === last.autopilot.palette_lock ? null : c });
+});
 $("ap-new-pal").onclick = async () => {
   if (await ask(`Create the palette sequence “${last.autopilot.rules.palette}” with three empty cues? Store your colour presets into them (one cue per palette). The programmer must be empty.`)) post("/api/autopilot/create", { name: "", palette: true });
 };

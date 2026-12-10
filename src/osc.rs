@@ -59,6 +59,17 @@ pub async fn run(app: Arc<App>) {
                         crate::midi::mapping::learn_from_osc(st, &ev);
                         refresh |=
                             switches_playback(st, &ev) || crate::state::state_unknown_after(&ev);
+                        if let crate::state::OscEvent::SequenceKey {
+                            seq,
+                            action,
+                            state,
+                            text,
+                        } = &ev
+                        {
+                            if st.autopilot.palette.as_ref().is_some_and(|p| p.seq == *seq) {
+                                st.autopilot.palette_key(action, *state, text);
+                            }
+                        }
                         if let crate::state::OscEvent::SequenceKey { seq, .. }
                         | crate::state::OscEvent::SequenceFader { seq, .. } = &ev
                         {

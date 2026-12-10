@@ -391,6 +391,12 @@ pub struct AutopilotState {
     pub rules: AutoFile,
     pub looks: Vec<Look>,
     pub palette: Option<Palette>,
+    /// Palette cue picked by hand (in grandMA3 or the web UI): kept on track changes until
+    /// released.
+    pub palette_lock: Option<f32>,
+    /// Palette cue the autopilot called last, so its own command is not taken for a pick.
+    #[serde(skip)]
+    pub palette_cue: Option<f32>,
     /// When the plugin last read the sequences (ms), none = never.
     pub scanned: Option<u64>,
     pub view: View,
@@ -419,11 +425,44 @@ impl AutopilotState {
         });
     }
 
+    /// The palette sequence changed in grandMA3: a cue other than the autopilot's own is a
+    /// pick and locks it, switching the sequence off releases the lock.
+    pub fn palette_key(&mut self, action: &str, state: i32, text: &str) {
+        let Some(p) = self.palette.as_ref() else {
+            return;
+        };
+        if action == "Off" {
+            if self.palette_lock.take().is_some() {
+                crate::log::info("autopilot: palette released in grandMA3");
+            }
+            return;
+        }
+        if state == 0 || !crate::state::key_starts(action) {
+            return;
+        }
+        let Some(cue) = palette_cue_of(text).filter(|c| p.cues.contains(c)) else {
+            return;
+        };
+        if Some(cue) != self.palette_cue && self.palette_lock != Some(cue) {
+            crate::log::info(&format!(
+                "autopilot: palette cue {} picked in grandMA3",
+                num(cue)
+            ));
+            self.palette_lock = Some(cue);
+        }
+    }
+
     /// Whether `seq` is one of the autopilot's own sequences.
     pub fn owns(&self, seq: u32) -> bool {
         self.looks.iter().any(|l| l.seq == seq)
             || self.palette.as_ref().is_some_and(|p| p.seq == seq)
     }
+}
+
+/// Cue number from an OSC key text `"<seq name>;<cue no> <cue name>"`.
+fn palette_cue_of(text: &str) -> Option<f32> {
+    let (_, cue) = text.split_once(';')?;
+    cue.split_whitespace().next()?.parse().ok()
 }
 
 /// Where the followed player is, reduced to what the autopilot needs.
@@ -451,7 +490,7 @@ pub struct Engine {
     pub look: Option<u32>,
     pub cue: Option<f32>,
     level: Option<u8>,
-    palette_cue: Option<f32>,
+    pub palette_cue: Option<f32>,
     track: Option<(u8, u32)>,
     seg: Option<i64>,
     last_beat: Option<u32>,
@@ -742,6 +781,12 @@ impl Engine {
         view: &mut View,
     ) -> Vec<Cmd> {
         let rules = &st.rules;
+        // A palette picked by hand is already running in grandMA3.
+        if let Some(c) = st.palette_lock {
+            if st.palette.as_ref().is_some_and(|p| p.cues.contains(&c)) {
+                self.palette_cue = Some(c);
+            }
+        }
         if !rules.on {
             // Off: grandMA3 keeps what runs; switching on again sends everything.
             self.was_on = false;
@@ -974,7 +1019,8 @@ impl Engine {
         // Palette on track change.
         if rules.palette_on {
             if let Some(p) = st.palette.as_ref().filter(|p| !p.cues.is_empty()) {
-                if track_change || self.palette_cue.is_none() {
+                let locked = st.palette_lock.is_some_and(|c| p.cues.contains(&c));
+                if !locked && (track_change || self.palette_cue.is_none()) {
                     if let Some(c) = self.pick_palette(rules, p) {
                         self.palette_cue = Some(c);
                         out.push(Cmd::Go {
@@ -1054,7 +1100,59 @@ pub fn on_scan(st: &mut crate::state::State, mut scan: Scan) {
     }
     st.autopilot.looks = scan.looks;
     st.autopilot.palette = scan.palette.filter(|p| p.seq > 0);
+    let ap = &mut st.autopilot;
+    if let Some(c) = ap.palette_lock {
+        if !ap.palette.as_ref().is_some_and(|p| p.cues.contains(&c)) {
+            ap.palette_lock = None;
+        }
+    }
     st.autopilot.scanned = Some(crate::state::now_ms());
+}
+
+/// A palette picked in the web UI: calls it now (rotate fade) and keeps it on track changes.
+/// `None` releases the lock; the next track change picks again.
+pub fn pick_palette(app: &App, cue: Option<f32>) -> Result<(), String> {
+    let mut op = None;
+    app.update(|st| {
+        let plugin = st.connections.plugin_connected;
+        let ap = &mut st.autopilot;
+        let Some(c) = cue else {
+            ap.palette_lock = None;
+            return;
+        };
+        let Some(p) = ap.palette.as_ref().filter(|p| p.cues.contains(&c)) else {
+            ap.error = Some(format!("The palette has no cue {}.", num(c)));
+            return;
+        };
+        if !plugin || !ap.supported {
+            ap.error = Some(format!("Needs the grandMA3 plugin {PLUGIN} or later."));
+            return;
+        }
+        let cmd = Cmd::Go {
+            seq: p.seq,
+            cue: c,
+            fade: ap.rules.fade.rotate,
+        };
+        ap.error = None;
+        ap.palette_lock = Some(c);
+        // Its own command, not a pick in grandMA3.
+        ap.palette_cue = Some(c);
+        ap.history.push((crate::state::now_ms(), cmd.text()));
+        let n = ap.history.len();
+        if n > HISTORY {
+            ap.history.drain(..n - HISTORY);
+        }
+        op = Some(cmd.op());
+    });
+    let err = app.state.lock().unwrap().autopilot.error.clone();
+    match op {
+        Some(op) => {
+            let _ = app.plugin_ops.send(op.to_string());
+            Ok(())
+        }
+        None if cue.is_none() => Ok(()),
+        None => Err(err.unwrap_or_default()),
+    }
 }
 
 /// A MIDI input: the autopilot key, or a key to learn. True if it was used up.
@@ -1128,6 +1226,7 @@ pub async fn run(app: Arc<App>) {
             } else {
                 vec![]
             };
+            st.autopilot.palette_cue = engine.palette_cue;
             st.autopilot.resume_now = false;
             (outs, ok, engine.view.clone(), st.autopilot.rules.clone())
         };
