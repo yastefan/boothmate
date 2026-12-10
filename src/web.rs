@@ -45,7 +45,10 @@ pub fn urls(listen: &str) -> (Vec<String>, bool) {
 
 pub fn router(app: Arc<App>) -> Router {
     Router::new()
-        .route("/", get(|| async { Html(INDEX) }))
+        .route(
+            "/",
+            get(|| async { Html(INDEX.replace("{{version}}", env!("CARGO_PKG_VERSION"))) }),
+        )
         .route("/api/state", get(state))
         .route("/api/events", get(events))
         .route("/api/resync", post(resync))
@@ -200,11 +203,13 @@ async fn set_colors(Ax(app): Ax<Arc<App>>, Json(r): Json<ColorsReq>) -> impl Int
     if r.device.is_empty() {
         return (StatusCode::BAD_REQUEST, "pick a controller");
     }
-    if r.colors
-        .iter()
-        .any(|c| c.color != mapping::NO_COLOR && crate::midi::device::parse_color(&c.color).is_none())
-    {
-        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb or \"none\"");
+    if r.colors.iter().any(|c| {
+        c.color != mapping::NO_COLOR && crate::midi::device::parse_color(&c.color).is_none()
+    }) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "colours must be #rrggbb or \"none\"",
+        );
     }
     app.update(|st| {
         if r.colors.is_empty() {

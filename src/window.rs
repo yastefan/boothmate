@@ -241,7 +241,31 @@ fn build_webview(
     WebViewBuilder::new_with_web_context(context)
         .with_html(html)
         .with_devtools(cfg!(debug_assertions))
+        .with_navigation_handler(|url| {
+            if is_local(&url) {
+                true
+            } else {
+                // Links to the web (footer: source, Freud & Light) open in the default browser,
+                // so the window keeps showing Boothmate.
+                open_browser(&url);
+                false
+            }
+        })
         .build(window)
+}
+
+/// True for pages the window may show itself: Boothmate's own web UI (always an IP address or
+/// localhost, see `web_url`) and the built-in pages. Links to named hosts go to the browser.
+fn is_local(url: &str) -> bool {
+    let Some(rest) = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+    else {
+        return true;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let name = host.rsplit_once(':').map_or(host, |(h, _)| h);
+    name == "localhost" || name.starts_with('[') || !name.chars().any(|c| c.is_ascii_alphabetic())
 }
 
 /// Opens `url` in the default browser.
