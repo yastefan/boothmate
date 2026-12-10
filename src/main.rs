@@ -216,7 +216,13 @@ fn prepare(
         env!("CARGO_PKG_VERSION"),
         dir.display()
     ));
-    let config = config::Config::load_or_create(&dir)?;
+    let mut config = config::Config::load_or_create(&dir)?;
+    // Reachable from the network: never without a token.
+    if config.web.token.is_empty() && !web::urls(&config.web.listen).1 {
+        config.web.token = web::new_token();
+        config::save_value(&dir, "web", "token", &format!("\"{}\"", config.web.token))?;
+        log::info("web UI: created an access token for other devices (web.token)");
+    }
     let profiles = profile::load_all(&dir.join("ma-profiles"))?;
     let (start, _) = profile::select(&profiles, &config.ma.profile, None);
     let start = start.clone();
@@ -226,6 +232,7 @@ fn prepare(
     st.connections.osc_send = config.osc.send.clone();
     st.connections.plugin_addr = format!("{}:{}", config.plugin.host, config.plugin.port);
     (st.connections.web_urls, st.connections.web_local_only) = web::urls(&config.web.listen);
+    st.connections.web_token = !st.connections.web_local_only && !config.web.token.is_empty();
     st.connections.profile = start.id.clone();
     let mut modules = state::Modules::from_config(&config);
     // A replay needs DJ Link, whatever boothmate.toml says (not saved).
@@ -267,6 +274,14 @@ fn serve(app: Arc<App>, midi_test_rx: MidiTestRx, ready: impl FnOnce(&str)) -> R
             .map_err(|e| format!("cannot start web UI on {}: {e}", app.config.web.listen))?;
         let url = web_url(&app.config.web.listen);
         log::info(&format!("Web UI: {url}"));
+        let (urls, local) = web::urls(&app.config.web.listen);
+        if !local {
+            log::info(&format!(
+                "Web UI from other devices: {} (access token {})",
+                urls.join(" or "),
+                app.config.web.token
+            ));
+        }
         ready(&url);
 
         tokio::spawn(osc::run(app.clone()));
@@ -276,7 +291,11 @@ fn serve(app: Arc<App>, midi_test_rx: MidiTestRx, ready: impl FnOnce(&str)) -> R
         tokio::spawn(tempo::run(app.clone()));
         tokio::spawn(autopilot::run(app.clone()));
         tokio::spawn(timecode::run(app.clone()));
-        let server = axum::serve(web, web::router(app.clone()));
+        let server = axum::serve(
+            web,
+            web::router(app.clone())
+                .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        );
         tokio::select! {
             r = server => r.map_err(|e| format!("web UI: {e}")),
             _ = tokio::signal::ctrl_c() => {

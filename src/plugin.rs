@@ -67,7 +67,7 @@ pub fn request_setup(app: &App, apply: bool) -> Result<(), String> {
             crate::setup::SETUP_PLUGIN
         ));
     }
-    let n = crate::setup::needs(&app.config, st.timecode.on);
+    let n = crate::setup::needs(&app.config, st.timecode.on, st.connections.self_ip.as_deref());
     drop(st);
     let op = if apply {
         crate::setup::apply_op(&n)
@@ -151,6 +151,13 @@ pub async fn run(app: Arc<App>) {
 
 async fn session(app: &Arc<App>, stream: TcpStream) -> String {
     let _ = stream.set_nodelay(true);
+    let self_ip = stream
+        .local_addr()
+        .ok()
+        .map(|a| a.ip())
+        .filter(|ip| !ip.is_loopback())
+        .map(|ip| ip.to_string());
+    app.update(|st| st.connections.self_ip = self_ip);
     let (read, mut write) = stream.into_split();
     let hello = json!({ "op": "hello", "token": app.config.plugin.token, "client": format!("boothmate {}", env!("CARGO_PKG_VERSION")) });
     if let Err(e) = write.write_all(format!("{hello}\n").as_bytes()).await {
@@ -254,8 +261,12 @@ fn handle_line(app: &Arc<App>, line: &str) {
             app.update(|st| st.apply_page(page, executors));
         }
         Event::Setup(r) => {
-            let timecode_on = app.state.lock().unwrap().timecode.on;
-            let checks = crate::setup::checks(&r, &crate::setup::needs(&app.config, timecode_on));
+            let (timecode_on, self_ip) = {
+                let st = app.state.lock().unwrap();
+                (st.timecode.on, st.connections.self_ip.clone())
+            };
+            let n = crate::setup::needs(&app.config, timecode_on, self_ip.as_deref());
+            let checks = crate::setup::checks(&r, &n);
             app.update(|st| {
                 let s = &mut st.ma3_setup;
                 if !r.changes.is_empty() {

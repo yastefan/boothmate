@@ -84,8 +84,100 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/plugin/install", post(install_plugin))
         .route("/api/plugin/update", post(update_plugin))
         .route("/api/ma3/setup", post(ma3_setup))
+        .route("/api/network", get(get_network).post(set_network))
+        .route("/api/restart", post(restart))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
 }
+
+const COOKIE: &str = "boothmate_token";
+
+/// A new access token: 12 characters from the OS-seeded hasher (no extra dependency).
+pub fn new_token() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    const ABC: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+    let mut out = String::new();
+    for _ in 0..2 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+        );
+        let mut n = h.finish();
+        for _ in 0..6 {
+            out.push(ABC[(n % ABC.len() as u64) as usize] as char);
+            n /= ABC.len() as u64;
+        }
+    }
+    format!("{}-{}", &out[..6], &out[6..])
+}
+
+/// The token a request brings: `?token=` or the cookie.
+fn request_token(req: &axum::extract::Request) -> (Option<String>, bool) {
+    let query = req.uri().query().unwrap_or("").split('&').find_map(|kv| {
+        kv.strip_prefix("token=").map(|v| v.replace("%2D", "-").replace("%2d", "-"))
+    });
+    if query.is_some() {
+        return (query, true);
+    }
+    let cookie = req
+        .headers()
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('=').map(str::to_string));
+    (cookie, false)
+}
+
+/// Requests from this computer pass. Others need the access token (web.token): once as
+/// `?token=` (or typed into the page this returns), then from the cookie it sets.
+async fn guard(
+    Ax(app): Ax<Arc<App>>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let token = &app.config.web.token;
+    if peer.ip().is_loopback() || token.is_empty() {
+        return next.run(req).await;
+    }
+    let (given, from_query) = request_token(&req);
+    let ok = given.as_deref() == Some(token.as_str());
+    if ok && from_query {
+        // Set the cookie and drop the token from the address bar.
+        return axum::response::Response::builder()
+            .status(StatusCode::SEE_OTHER)
+            .header(axum::http::header::LOCATION, req.uri().path())
+            .header(
+                axum::http::header::SET_COOKIE,
+                format!("{COOKIE}={token}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly"),
+            )
+            .body(axum::body::Body::empty())
+            .unwrap();
+    }
+    if ok {
+        return next.run(req).await;
+    }
+    if req.uri().path().starts_with("/api/") {
+        return (StatusCode::UNAUTHORIZED, "access token needed").into_response();
+    }
+    let wrong = if from_query { "<p class=e>Wrong token.</p>" } else { "" };
+    (StatusCode::UNAUTHORIZED, Html(LOGIN.replace("{{wrong}}", wrong))).into_response()
+}
+
+const LOGIN: &str = r#"<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Boothmate</title>
+<style>body{background:#121114;color:#e9e5dc;font:15px system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}
+form{background:#18161a;border:1px solid #2d2932;border-left:3px solid #93713d;border-radius:12px;padding:20px 22px;max-width:340px}
+h1{font-size:18px;margin:0 0 8px}p{color:#a39e96;margin:0 0 14px}.e{color:#f08a7a}
+input{font:inherit;padding:6px 8px;border-radius:6px;border:1px solid #3c3841;background:#242228;color:inherit;width:11em}
+button{font:inherit;padding:6px 12px;border-radius:6px;border:0;background:#e0a84a;color:#1b1407;margin-left:6px}</style></head>
+<body><form method="get" action="/"><h1>Boothmate</h1>
+<p>Enter the access token. It is in the grandMA3 tab on the computer that runs Boothmate, and in <code>boothmate.toml</code> (<code>web.token</code>).</p>
+{{wrong}}<input name="token" autofocus autocomplete="off" placeholder="xxxxxx-xxxxxx"><button>Open</button></form></body></html>"#;
 
 async fn state(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
     Json(app.state.lock().unwrap().clone())
@@ -786,5 +878,196 @@ mod tests {
         let (all, local) = urls("0.0.0.0:8088");
         assert!(!local && !all.is_empty());
         assert!(all.iter().all(|u| u.ends_with(":8088/")));
+    }
+}
+
+/// Network settings as the Network card shows them.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+struct Network {
+    /// The web UI is reachable from other devices.
+    web_network: bool,
+    /// grandMA3's computer; empty = this computer.
+    ma_host: String,
+    token: String,
+}
+
+fn host_of(addr: &str) -> &str {
+    addr.rsplit_once(':').map_or(addr, |(h, _)| h)
+}
+
+fn port_of(addr: &str, default: u16) -> u16 {
+    addr.rsplit_once(':').and_then(|(_, p)| p.parse().ok()).unwrap_or(default)
+}
+
+fn is_local(host: &str) -> bool {
+    host.is_empty() || host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+impl Network {
+    fn of(c: &crate::config::Config) -> Self {
+        Self {
+            web_network: !is_local(host_of(&c.web.listen)),
+            ma_host: if is_local(&c.plugin.host) { String::new() } else { c.plugin.host.clone() },
+            token: c.web.token.clone(),
+        }
+    }
+
+    /// What to type in grandMA3 to start the plugin for these settings.
+    fn plugin_command(&self, port: u16) -> String {
+        let mut args = vec![];
+        if !self.ma_host.is_empty() {
+            args.push("bind=0.0.0.0".to_string());
+        }
+        if port != 9002 {
+            args.push(format!("port={port}"));
+        }
+        if !self.ma_host.is_empty() {
+            args.push(format!("token={}", self.token));
+        }
+        if args.is_empty() {
+            r#"Plugin "boothmate""#.into()
+        } else {
+            format!(r#"Plugin "boothmate" "{}""#, args.join(" "))
+        }
+    }
+}
+
+/// Boothmate can restart itself: Unix without the native window (a Pi, a server).
+fn can_restart(app: &App) -> bool {
+    cfg!(unix) && app.show_window.get().is_none()
+}
+
+async fn get_network(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
+    let saved = match crate::config::Config::load_or_create(&app.dir) {
+        Ok(c) => c,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+    };
+    let running = Network::of(&app.config);
+    let next = Network::of(&saved);
+    Json(serde_json::json!({
+        "plugin_command": next.plugin_command(saved.plugin.port),
+        "restart_needed": running != next || saved.osc.listen != app.config.osc.listen || saved.osc.send != app.config.osc.send,
+        "can_restart": can_restart(&app),
+        "running": running,
+        "saved": next,
+        "ports": {
+            "web": port_of(&saved.web.listen, 8088),
+            "osc_in": port_of(&saved.osc.listen, 9001),
+            "osc_out": port_of(&saved.osc.send, 8000),
+            "plugin": saved.plugin.port,
+        },
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct NetworkReq {
+    web_network: bool,
+    /// Empty = grandMA3 runs on this computer.
+    #[serde(default)]
+    ma_host: String,
+    #[serde(default)]
+    new_token: bool,
+}
+
+/// The boothmate.toml values for the Network card's choices: (section, key, TOML value).
+fn network_values(
+    c: &crate::config::Config,
+    r: &NetworkReq,
+    token: &str,
+) -> Vec<(&'static str, &'static str, String)> {
+    let remote = !is_local(&r.ma_host);
+    let q = |s: String| format!("\"{s}\"");
+    let web_host = if r.web_network { "0.0.0.0" } else { "127.0.0.1" };
+    let ma = if remote { r.ma_host.as_str() } else { "127.0.0.1" };
+    let osc_host = if remote { "0.0.0.0" } else { "127.0.0.1" };
+    vec![
+        ("web", "listen", q(format!("{web_host}:{}", port_of(&c.web.listen, 8088)))),
+        ("web", "token", q(token.into())),
+        ("plugin", "host", q(ma.into())),
+        ("plugin", "token", q(if remote { token.into() } else { String::new() })),
+        ("osc", "listen", q(format!("{osc_host}:{}", port_of(&c.osc.listen, 9001)))),
+        ("osc", "send", q(format!("{ma}:{}", port_of(&c.osc.send, 8000)))),
+    ]
+}
+
+/// Saves the Network card's settings to boothmate.toml. They apply after a restart.
+async fn set_network(Ax(app): Ax<Arc<App>>, Json(mut r): Json<NetworkReq>) -> impl IntoResponse {
+    r.ma_host = r.ma_host.trim().to_string();
+    if !r.ma_host.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c)) {
+        return (StatusCode::BAD_REQUEST, "Not an IP address or host name.".to_string());
+    }
+    let saved = match crate::config::Config::load_or_create(&app.dir) {
+        Ok(c) => c,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+    let needs_token = r.web_network || !is_local(&r.ma_host);
+    let token = if r.new_token || (needs_token && saved.web.token.is_empty()) {
+        new_token()
+    } else {
+        saved.web.token.clone()
+    };
+    for (section, key, value) in network_values(&saved, &r, &token) {
+        if let Err(e) = crate::config::save_value(&app.dir, section, key, &value) {
+            return (StatusCode::INTERNAL_SERVER_ERROR, e);
+        }
+    }
+    crate::log::info("settings: network settings saved, they apply after a restart");
+    (StatusCode::OK, "ok".into())
+}
+
+/// Restarts Boothmate in place (same binary and arguments), so new network settings apply.
+async fn restart(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
+    if !can_restart(&app) {
+        return (StatusCode::CONFLICT, "Restart Boothmate by hand.");
+    }
+    crate::log::info("restarting for new settings");
+    tokio::spawn(async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let exe = crate::bundle::exe().unwrap_or_else(|_| "boothmate".into());
+            let e = std::process::Command::new(exe).args(std::env::args_os().skip(1)).exec();
+            crate::log::warn(&format!("restart failed: {e}"));
+        }
+    });
+    (StatusCode::OK, "restarting")
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::*;
+
+    #[test]
+    fn network_values_for_remote_console() {
+        let c = crate::config::Config::default();
+        let r = NetworkReq { web_network: true, ma_host: "192.168.1.20".into(), new_token: false };
+        let v = network_values(&c, &r, "abc");
+        let get = |s: &str, k: &str| v.iter().find(|x| x.0 == s && x.1 == k).unwrap().2.clone();
+        assert_eq!(get("web", "listen"), "\"0.0.0.0:8088\"");
+        assert_eq!(get("plugin", "host"), "\"192.168.1.20\"");
+        assert_eq!(get("plugin", "token"), "\"abc\"");
+        assert_eq!(get("osc", "listen"), "\"0.0.0.0:9001\"");
+        assert_eq!(get("osc", "send"), "\"192.168.1.20:8000\"");
+        let n = Network { web_network: true, ma_host: "192.168.1.20".into(), token: "abc".into() };
+        assert_eq!(n.plugin_command(9002), r#"Plugin "boothmate" "bind=0.0.0.0 token=abc""#);
+    }
+
+    #[test]
+    fn network_values_for_local_console() {
+        let c = crate::config::Config::default();
+        let r = NetworkReq { web_network: false, ma_host: String::new(), new_token: false };
+        let v = network_values(&c, &r, "");
+        assert!(v.contains(&("osc", "send", "\"127.0.0.1:8000\"".into())));
+        assert!(v.contains(&("plugin", "token", "\"\"".into())));
+        assert_eq!(Network::of(&c).plugin_command(9002), r#"Plugin "boothmate""#);
+    }
+
+    #[test]
+    fn tokens_differ() {
+        let (a, b) = (new_token(), new_token());
+        assert_eq!(a.len(), 13);
+        assert_ne!(a, b);
     }
 }

@@ -52,6 +52,10 @@
   .plugin-ver { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   .plugin-manual { margin-top: 10px; } .plugin-manual summary { cursor: pointer; }
   .plugin-steps { margin: 8px 0 0; padding-left: 22px; } .plugin-steps li { margin: 6px 0; } .plugin-steps table { margin: 6px 0; color: var(--text); }
+  .weburl a { color: var(--accent); }
+  .netkv td { vertical-align: top; padding-top: 7px; padding-bottom: 7px; } .netkv td:last-child .muted { margin-top: 4px; }
+  #net-host { margin-left: 10px; width: 12em; } .netports { margin-top: 8px; }
+  code.sel-all { user-select: all; -webkit-user-select: all; }
   .hint { background: #261e32; border: 1px solid #70542b; border-radius: 8px; padding: 8px 12px; }
   .muted { color: var(--muted); }
   .weburl { margin: 10px 2px 14px; overflow-wrap: anywhere; }
@@ -712,6 +716,26 @@ Boothmate</h1>
         <p id="setup-msg" class="hint" hidden></p>
       </div>
     </div>
+    <div class="card set" id="net-card">
+      <div class="cardhead">
+        <h2>Network</h2>
+        <div class="right"><button id="net-save" class="active" disabled>Save</button><button id="net-restart" hidden>Restart Boothmate</button></div>
+      </div>
+      <table class="kv netkv">
+        <tr><td>Web UI reachable</td><td><span class="seg" id="net-web"><button data-v="local">This computer only</button><button data-v="net">From the network</button></span>
+          <div class="muted" id="net-web-info"></div></td></tr>
+        <tr><td>grandMA3 runs on</td><td><span class="seg" id="net-ma"><button data-v="local">This computer</button><button data-v="remote">Another computer</button></span>
+          <input id="net-host" placeholder="IP of the grandMA3 computer" autocomplete="off" hidden>
+          <div class="muted" id="net-ma-info"></div></td></tr>
+        <tr id="net-token-row"><td>Access token</td><td><code id="net-token"></code> <button id="net-newtoken" title="Devices with the old token must enter the new one">New token</button>
+          <div class="muted">Browsers on other devices ask for it once; this computer never does. The plugin needs it too when grandMA3 runs elsewhere.</div></td></tr>
+        <tr id="net-cmd-row"><td>Plugin start</td><td><code id="net-cmd" class="sel-all"></code>
+          <div class="muted">Type this once in grandMA3's command line. "Set up in grandMA3" then puts it into the show's autostart macro and points the OSC lines at Boothmate.</div></td></tr>
+      </table>
+      <p id="net-msg" class="hint" hidden></p>
+      <details class="netports"><summary class="muted">Ports</summary><table class="kv" id="net-ports"></table>
+        <p class="muted">Other ports: <code>boothmate.toml</code> (and the plugin's <code>port=</code>).</p></details>
+    </div>
     <div class="card set">
       <div class="cardhead">
         <h2>Plugin</h2>
@@ -881,7 +905,7 @@ function render(st) {
   renderDots(hs);
   if (tab === "status") renderStatus(st, hs);
   if (tab === "live") renderLive(st, hs);
-  if (tab === "ma3") { renderMa3(st); renderSetup(st); renderPlugin(st); }
+  if (tab === "ma3") { renderMa3(st); renderSetup(st); renderPlugin(st); renderNetwork(); }
   renderAutopilotDot(st);
   if (tab === "autopilot") renderAutopilot(st);
 
@@ -1610,6 +1634,10 @@ function showTab(t) {
 }
 $("tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); };
 window.onhashchange = () => showTab(location.hash.slice(1));
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[data-goto]");
+  if (a) setTimeout(() => $(a.dataset.goto).scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+});
 
 // Module switches -------------------------------------------------------------------------------
 function renderModules(st) {
@@ -1715,9 +1743,11 @@ function renderStatus(st, hs) {
   const c = st.connections;
   const urls = (c.web_urls || []).map(u => `<b>${esc(u)}</b>`).join(" or ");
   const port = ((c.web_urls || [])[0] || "").match(/:(\d+)\/$/)?.[1] || "8088";
-  setHtml($("weburl"), c.web_local_only
-    ? `Also in a browser on this computer: ${urls}. For a tablet or another computer, set <code>web.listen = "0.0.0.0:${esc(port)}"</code> in boothmate.toml and restart.`
-    : `Also in a browser or on a tablet: ${urls}`);
+  const ma = c.self_ip ? ` · grandMA3 at <b>${esc(c.plugin_addr.replace(/:\d+$/, ""))}</b>` : "";
+  setHtml($("weburl"), (c.web_local_only
+    ? `Also in a browser on this computer: ${urls}. For a tablet or another computer: `
+    : `Also in a browser or on a tablet: ${urls}${c.web_token ? " (with the access token)" : ""}${ma} · `)
+    + `<a href="#ma3" data-goto="net-card">network settings</a>`);
   const devs = Object.values(st.cdj.devices).filter(d => d.kind !== "mixer");
   setHtml($("status-players"), devs.length ? devs.map(d => cdjCard(d, st.cdj.master)).join("") : `<div class="empty">No players.</div>`);
 }
@@ -2316,6 +2346,64 @@ $("plugin-libs").onclick = async e => {
   loadPlugin();
 };
 
+// Network settings ------------------------------------------------------------------------------
+let net = null, netDraft = null;
+async function loadNetwork() {
+  try { net = await (await fetch("/api/network")).json(); } catch (e) { return; }
+  netDraft = { web: net.saved.web_network, remote: !!net.saved.ma_host, host: net.saved.ma_host };
+  $("net-host").value = netDraft.host;
+  renderNetwork();
+}
+function renderNetwork() {
+  if (!net) return;
+  const d = netDraft, st = last && last.connections;
+  $("net-web").querySelectorAll("button").forEach(b => b.classList.toggle("on", (b.dataset.v === "net") === d.web));
+  $("net-ma").querySelectorAll("button").forEach(b => b.classList.toggle("on", (b.dataset.v === "remote") === d.remote));
+  $("net-host").hidden = !d.remote;
+  const urls = st && !st.web_local_only ? st.web_urls : [];
+  $("net-web-info").textContent = d.web
+    ? (urls.length && net.running.web_network ? "Open " + urls.join(" or ") + " on a tablet or laptop." : "After the restart: http://<this computer's IP>:" + net.ports.web + "/")
+    : "Only a browser on this computer (and the Boothmate window).";
+  $("net-ma-info").textContent = d.remote
+    ? (st && st.self_ip && net.running.ma_host ? `grandMA3 reaches Boothmate at ${st.self_ip}.` : "Plugin and OSC go over the network, protected by the token.")
+    : "Plugin and OSC stay on 127.0.0.1.";
+  const needToken = d.web || d.remote;
+  $("net-token-row").hidden = !needToken;
+  $("net-token").textContent = net.saved.token || "(created when you save)";
+  // The command for the choice on screen (the saved one until then comes from the server).
+  const args = [];
+  if (d.remote) args.push("bind=0.0.0.0");
+  if (net.ports.plugin !== 9002) args.push("port=" + net.ports.plugin);
+  if (d.remote) args.push("token=" + (net.saved.token || "<token>"));
+  $("net-cmd").textContent = args.length ? `Plugin "boothmate" "${args.join(" ")}"` : `Plugin "boothmate"`;
+  const dirty = d.web !== net.saved.web_network || d.remote !== !!net.saved.ma_host || (d.remote && d.host.trim() !== net.saved.ma_host);
+  $("net-save").disabled = !dirty || (d.remote && !d.host.trim());
+  $("net-restart").hidden = !(net.restart_needed && net.can_restart);
+  const m = $("net-msg");
+  m.hidden = !net.restart_needed;
+  m.textContent = net.can_restart ? "Saved. Restart Boothmate to use the new settings." : "Saved. Quit and start Boothmate again to use the new settings.";
+  setHtml($("net-ports"), [["Web UI", net.ports.web], ["OSC from grandMA3", net.ports.osc_in], ["OSC to grandMA3", net.ports.osc_out], ["Plugin", net.ports.plugin]]
+    .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join(""));
+}
+$("net-web").onclick = e => { const b = e.target.closest("[data-v]"); if (b) { netDraft.web = b.dataset.v === "net"; renderNetwork(); } };
+$("net-ma").onclick = e => { const b = e.target.closest("[data-v]"); if (b) { netDraft.remote = b.dataset.v === "remote"; renderNetwork(); if (netDraft.remote) $("net-host").focus(); } };
+$("net-host").oninput = () => { netDraft.host = $("net-host").value; renderNetwork(); };
+async function saveNetwork(newToken) {
+  const d = netDraft;
+  const r = await fetch("/api/network", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ web_network: d.web, ma_host: d.remote ? d.host.trim() : "", new_token: !!newToken }) });
+  if (!r.ok) { ask(await r.text(), { cancel: false }); return; }
+  await loadNetwork();
+}
+$("net-save").onclick = () => saveNetwork(false);
+$("net-newtoken").onclick = async () => { if (await ask("Make a new access token? Tablets and the plugin need the new one.")) saveNetwork(true); };
+$("net-restart").onclick = async () => {
+  await fetch("/api/restart", { method: "POST" });
+  $("net-msg").textContent = "Restarting…";
+  // The address may change: reload where the new settings say, after a moment.
+  setTimeout(() => location.reload(), 2500);
+};
+
 // Log -------------------------------------------------------------------------------------------
 let logLines = [], logSeq = 0;
 const hms = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -2338,6 +2426,7 @@ setInterval(() => last && render(last), 1000);
 pollLog();
 setInterval(pollLog, 2000);
 loadPlugin();
+loadNetwork();
 loadPresets();
 try { $("empty-rows").checked = localStorage.getItem("boothmate.emptyRows") !== "0"; } catch {}
 $("empty-rows").onchange = () => { try { localStorage.setItem("boothmate.emptyRows", $("empty-rows").checked ? "1" : "0"); } catch {} last && render(last); };

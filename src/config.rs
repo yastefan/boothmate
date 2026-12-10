@@ -70,7 +70,11 @@ target = "127.0.0.1:6454"
 fps = 30
 
 [web]
+# "0.0.0.0:8088" = reachable from other devices (tablet, laptop), e.g. when Boothmate runs on a
+# Raspberry Pi. They then need the access token below; this computer itself never does.
 listen = "127.0.0.1:8088"
+# Access token for other devices. Created on the first start with a network address.
+token = ""
 # Open the Boothmate window (macOS, Windows). Off = only the web UI; open it in a browser.
 # The web UI is always there too, also with the window.
 window = true
@@ -179,6 +183,8 @@ pub struct Ma {
 #[serde(default)]
 pub struct Web {
     pub listen: String,
+    /// Asked from browsers on other devices; requests from this computer never need it.
+    pub token: String,
     /// Show the web UI in a native window (macOS, Windows).
     pub window: bool,
 }
@@ -218,6 +224,7 @@ impl Default for Web {
     fn default() -> Self {
         Self {
             listen: "127.0.0.1:8088".into(),
+            token: String::new(),
             window: true,
         }
     }
@@ -228,7 +235,17 @@ impl Config {
     pub fn load_or_create(dir: &Path) -> Result<Self, String> {
         let path = dir.join("boothmate.toml");
         if !path.exists() {
-            std::fs::write(&path, DEFAULT_CONFIG)
+            // Linux has no window: the web UI is the way in, usually from another device (a
+            // Raspberry Pi next to the console). Protected by the access token.
+            let text = if cfg!(target_os = "linux") {
+                DEFAULT_CONFIG.replace(
+                    "listen = \"127.0.0.1:8088\"",
+                    "listen = \"0.0.0.0:8088\"",
+                )
+            } else {
+                DEFAULT_CONFIG.to_string()
+            };
+            std::fs::write(&path, text)
                 .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
         }
         let text = std::fs::read_to_string(&path)
