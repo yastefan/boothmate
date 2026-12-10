@@ -829,7 +829,14 @@ end
 -- pre-roll) and the palette sequence (one cue per colour palette). See src/autopilot.rs.
 ---------------------------------------------------------------------------------------------
 
-local AP_LEVELS = { { 1, "Calm" }, { 2, "Groove" }, { 3, "Build" }, { 3.5, "Pre-roll" }, { 4, "Peak" } }
+-- Cue, name and colour (the energy level colours of the Boothmate web UI).
+local AP_LEVELS = {
+  { 1, "Calm", 0x5b, 0x7f, 0xae },
+  { 2, "Groove", 0x3c, 0xcf, 0x7a },
+  { 3, "Build", 0xf0, 0xb4, 0x29 },
+  { 3.5, "Pre-roll", 0xf0, 0x8c, 0x29 },
+  { 4, "Peak", 0xef, 0x53, 0x50 },
+}
 local AP_PALETTES = { "Palette 1", "Palette 2", "Palette 3" }
 local AP_MAX_FADE = 60
 
@@ -919,6 +926,26 @@ local function apOff(msg)
   Cmd(string.format("Off Sequence %d Fade %s", seq, fmtNum(fade)))
 end
 
+-- The appearance "AP <level>" for a level cue: found by name, else stored on the first free
+-- number from 101, and coloured like the level in the web UI. A new appearance is transparent;
+-- BackRGBA "RRGGBBAA" sets the background in one command (checked in onPC 2.5.1.1). Returns
+-- its number, or nil.
+local function apAppearance(level)
+  local name = "AP " .. level[2]
+  local pool = field(ShowData(), "Appearances")
+  local used = {}
+  for _, a in ipairs(kids(pool)) do
+    local no = math.tointeger(tonumber(field(a, "no")))
+    if no then used[no] = true end
+    if tostring(field(a, "name") or "") == name and no then return no end
+  end
+  local n = 101
+  while used[n] do n = n + 1 end
+  Cmd(string.format('Store Appearance %d "%s" /NoConfirmation', n, name))
+  Cmd(string.format('Set Appearance %d Property "BackRGBA" "%02X%02X%02XFF"', n, level[3], level[4], level[5]))
+  return n
+end
+
 -- A new sequence on the first free number from 101, with empty, named cues. Only with an
 -- empty programmer: Store would put its values into the cues.
 local function apCreate(msg)
@@ -948,8 +975,14 @@ local function apCreate(msg)
   end
   for _, c in ipairs(cues) do
     Cmd(string.format('Store Sequence %d Cue %s "%s" /NoConfirmation', n, fmtNum(c[1]), c[2]))
+    if c[3] then
+      local ok, a = pcall(apAppearance, c)
+      if ok and a then Cmd(string.format("Assign Appearance %d At Sequence %d Cue %s", a, n, fmtNum(c[1]))) end
+    end
   end
   Cmd(string.format('Label Sequence %d "%s"', n, name))
+  -- The executor shows the colour of the running cue (the cue appearances sit on part 0).
+  if not isPalette then Cmd(string.format('Set Sequence %d Property "PreferCueAppearance" "Yes"', n)) end
   return n
 end
 

@@ -95,6 +95,8 @@ function sequencePool:Children()
   return t
 end
 local apCommands = {}
+local appearancePool = object("Pool", "14.6", {})
+function appearancePool:Children() return appearances end
 local programmerCount = tonumber(os.getenv("FAKE_MA3_PROGRAMMER") or "0") or 0
 -- Programmer values as GetProgPhaser reports them: 8 subfixtures with 3 UI channels each.
 GetSubfixtureCount = function() return 8 end
@@ -214,6 +216,31 @@ local function apCmd(cmd)
     apCommands[#apCommands + 1] = cmd
     return true
   end
+  local an, aname = cmd:match('^Store Appearance (%d+) "([^"]*)" /NoConfirmation$')
+  if an then
+    local a = object("Appearance", "14.6." .. an, { no = tonumber(an), name = aname })
+    function a:Set(p, v) self[p] = v end
+    appearances[#appearances + 1] = a
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
+  local sa, rgba = cmd:match('^Set Appearance (%d+) Property "BackRGBA" "(%x+)"$')
+  if sa then
+    for _, a in ipairs(appearances) do if a.no == tonumber(sa) then a.BackRGBA = rgba end end
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
+  local ps = cmd:match('^Set Sequence (%d+) Property "PreferCueAppearance" "Yes"$')
+  if ps then seqs[tonumber(ps)].PreferCueAppearance = "Yes"; apCommands[#apCommands + 1] = cmd; return true end
+  local aa, as, ac = cmd:match("^Assign Appearance (%d+) At Sequence (%d+) Cue ([%d%.]+)$")
+  if aa then
+    for _, c in ipairs(seqs[tonumber(as)].cueList) do
+      if c.no == math.floor(tonumber(ac) * 1000 + 0.5) then c.Appearance = tonumber(aa) end
+    end
+    print(string.format("fake-ma3: appearance %s (%s) on sequence %s cue %s", aa, appearances[#appearances].BackRGBA and "coloured" or "no colour", as, ac))
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
   local ln, name = cmd:match('^Label Sequence (%d+) "([^"]*)"$')
   if ln and seqs[tonumber(ln)] then seqs[tonumber(ln)].name = name; apCommands[#apCommands + 1] = cmd; return true end
 end
@@ -260,7 +287,7 @@ Cmd = function(cmd)
 end
 DataPool = function() return { Sequences = sequencePool, Macros = macros } end
 ShowData = function()
-  return { Appearances = object("Pool", "14.6", {}), OSCBase = oscBase, Remotes = { DmxRemotes = dmxRemotes } }
+  return { Appearances = appearancePool, OSCBase = oscBase, Remotes = { DmxRemotes = dmxRemotes } }
 end
 Version = function() return "2.5.1.1" end
 Printf = function(s) print(s) end
