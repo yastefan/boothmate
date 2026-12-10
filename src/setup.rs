@@ -442,7 +442,10 @@ fn autostart_check(a: &Autostart) -> Check {
     } else {
         format!(
             "the DMX remote is not set to fire on show load (Trigger On Session Change: {})",
-            a.on_load_raw.as_deref().filter(|s| !s.is_empty()).unwrap_or("empty")
+            a.on_load_raw
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("empty")
         )
     };
     Check {
@@ -535,7 +538,10 @@ mod setup_tests {
         )
         .unwrap();
         let c = checks(&r, &n);
-        let a = c.iter().find(|c| c.label == "Plugin starts with the show").unwrap();
+        let a = c
+            .iter()
+            .find(|c| c.label == "Plugin starts with the show")
+            .unwrap();
         assert!(!a.ok);
         assert_eq!(a.detail, "DMX remotes are switched off");
 
@@ -549,7 +555,10 @@ mod setup_tests {
         // Older plugins do not report it, and it can be switched off.
         r.autostart = None;
         assert_eq!(checks(&r, &n).len(), 1);
-        let off = Needs { autostart: false, ..n };
+        let off = Needs {
+            autostart: false,
+            ..n
+        };
         assert!(apply_op(&off).get("autostart").is_none());
     }
 

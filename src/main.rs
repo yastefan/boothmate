@@ -1,5 +1,6 @@
 //! Boothmate: portable companion for grandMA3.
 
+mod autopilot;
 #[cfg(any(target_os = "macos", windows))]
 mod autostart;
 mod bundle;
@@ -273,6 +274,7 @@ fn serve(app: Arc<App>, midi_test_rx: MidiTestRx, ready: impl FnOnce(&str)) -> R
         tokio::spawn(midi::run(app.clone(), midi_test_rx));
         tokio::spawn(cdj::run(app.clone()));
         tokio::spawn(tempo::run(app.clone()));
+        tokio::spawn(autopilot::run(app.clone()));
         tokio::spawn(timecode::run(app.clone()));
         let server = axum::serve(web, web::router(app.clone()));
         tokio::select! {
