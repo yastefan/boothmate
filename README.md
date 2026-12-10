@@ -34,7 +34,7 @@ A longer write-up in German is on [freudundlight.de](https://www.freudundlight.d
 
 1. Download the latest release for [macOS](https://github.com/yastefan/boothmate/releases/latest/download/Boothmate-mac.zip) or [Windows](https://github.com/yastefan/boothmate/releases/latest/download/Boothmate-win.zip) (older versions and changes: [releases](https://github.com/yastefan/boothmate/releases)) and unpack the `Boothmate` folder, for example next to your show files on a USB stick.
 2. Start `Boothmate.app` (macOS) or `boothmate-win.exe` (Windows). It opens its own window and puts an icon in the menu bar or tray. macOS blocks the first start of an unsigned app: right-click > Open, or see the [guide](docs/guide.md#notes).
-3. In the **grandMA3** tab, press **Copy plugin**, import it in grandMA3's Plugin pool and start it with `Plugin "boothmate"`.
+3. In the **grandMA3** tab, open **Install by hand** in the Plugin card, copy the plugin, import it in grandMA3's Plugin pool and start it with `Plugin "boothmate"`. Later updates are one click (**Update plugin**).
 4. Press **Set up in grandMA3**. The plugin adds the two OSC lines Boothmate needs and makes the show start the plugin on load. Save the show.
 5. Plug in a controller, press **Learn** in **MIDI & Mapping**, move a control and click an executor. For CDJs, connect the computer to the DJ Link switch and switch **DJ Link** on in the **CDJs** tab.
 

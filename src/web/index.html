@@ -48,6 +48,9 @@
   .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
   .bar label { display: flex; gap: 5px; align-items: center; color: var(--muted); }
   button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .plugin-ver { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .plugin-manual { margin-top: 10px; } .plugin-manual summary { cursor: pointer; }
+  .plugin-steps { margin: 8px 0 0; padding-left: 22px; } .plugin-steps li { margin: 6px 0; } .plugin-steps table { margin: 6px 0; color: var(--text); }
   .hint { background: #16243a; border: 1px solid #2b4570; border-radius: 8px; padding: 8px 12px; }
   .muted { color: var(--muted); }
   .weburl { margin: 10px 2px 14px; overflow-wrap: anywhere; }
@@ -524,13 +527,20 @@
     <div class="card set">
       <div class="cardhead">
         <h2>Plugin</h2>
-        <div class="right"><button id="plugin-update" title="The plugin writes the new files into the grandMA3 library and replaces itself through a macro">Update plugin in grandMA3</button></div>
+        <div class="right"><button id="plugin-update" class="active" title="Boothmate sends the new plugin to grandMA3; the plugin writes it into the grandMA3 library and replaces itself through a macro">Update plugin</button></div>
       </div>
-      <p id="plugin-ver" style="margin-top: 0;"></p>
+      <div id="plugin-ver" class="plugin-ver"></div>
       <p id="plugin-update-msg" class="hint" hidden></p>
-      <table id="plugin-libs"></table>
-      <p class="muted">Then in grandMA3: open the Plugin pool, edit a free slot (or the old Boothmate plugin), press Import and pick <b>boothmate</b> from the library. Start it with <code>Plugin "boothmate"</code>; after an update, run it again.</p>
-      <p id="plugin-msg" class="hint" hidden></p>
+      <details id="plugin-manual" class="plugin-manual">
+        <summary>Install by hand: first install, or a plugin older than 0.4.0</summary>
+        <ol class="muted plugin-steps">
+          <li>Copy the plugin into a grandMA3 library on this computer or stick:
+            <table id="plugin-libs"></table>
+            <p id="plugin-msg" class="hint" hidden></p></li>
+          <li>In grandMA3: open the Plugin pool, edit a free slot (or the old Boothmate plugin), press Import and pick <b>boothmate</b> from the library.</li>
+          <li>Start it with <code>Plugin "boothmate"</code> and save the show. Later versions then update with one click.</li>
+        </ol>
+      </details>
     </div>
     <div class="cols">
       <div class="card grow">
@@ -1447,7 +1457,7 @@ function health(st) {
   const outdated = c.plugin_connected && pluginInfo && pluginInfo.bundled && older(c.plugin_version, pluginInfo.bundled);
   out.push(outdated
     ? { key: "ma3", name: "grandMA3", tab: "ma3", level: "warn", detail: `Plugin ${c.plugin_version} is older than ${pluginInfo.bundled}`,
-        hint: st.plugin_update.supported ? "Update it in the grandMA3 tab with one click." : "Copy the new plugin in the grandMA3 tab and import it again." }
+        hint: st.plugin_update.supported ? "Update it in the grandMA3 tab with one click." : "Install the new plugin by hand once (grandMA3 tab)." }
     : c.plugin_connected
     ? { key: "ma3", name: "grandMA3", tab: "ma3", level: c.profile_fallback ? "warn" : "ok",
         detail: `grandMA3 ${c.ma_version} · plugin ${c.plugin_version} · profile ${c.profile}`,
@@ -1790,7 +1800,7 @@ function renderSetup(st) {
   const s = st.ma3_setup, c = st.connections;
   let html;
   if (!c.plugin_connected) html = `<div class="muted">Start the plugin in grandMA3 first.</div>`;
-  else if (!s.supported) html = `<div class="lv-warn">The plugin ${esc(c.plugin_version)} cannot do this yet: copy the new plugin below and import it again.</div>`;
+  else if (!s.supported) html = `<div class="lv-warn">The plugin ${esc(c.plugin_version)} cannot do this yet: update it in the Plugin card below.</div>`;
   else if (!s.report) html = `<div class="muted">Reading the setup…</div>`;
   else {
     // grandMA3 only sends OSC when something changes, so "nothing yet" is a hint, not an error.
@@ -1822,31 +1832,43 @@ async function loadPlugin() {
 function renderPlugin(st) {
   const c = st.connections, p = pluginInfo;
   if (!p) return;
-  const running = c.plugin_connected ? c.plugin_version : null;
+  const running = c.plugin_connected ? c.plugin_version : null, bundled = p.bundled || "?";
   const u = st.plugin_update, outdated = running && older(running, p.bundled);
-  setHtml($("plugin-ver"), `This Boothmate comes with plugin <b>${esc(p.bundled || "?")}</b>. ` +
-    (running ? (outdated ? `grandMA3 runs the older <b>${esc(running)}</b>: ` + (u.supported ? `press <b>Update plugin in grandMA3</b>.` : `copy it below and import it once by hand; from 0.4.0 on it updates itself.`) : `grandMA3 runs <b>${esc(running)}</b>.`) : "The plugin is not connected."));
   const pending = u.state === "sent" || u.state === "restarting";
+  // One status line: what runs in grandMA3, what comes with this Boothmate, and what to do.
+  const [lv, msg, manual] =
+    !running ? ["off", `Plugin not connected. This Boothmate comes with plugin <b>${esc(bundled)}</b>: install it by hand once (below) and start it with <code>Plugin "boothmate"</code>.`, true]
+    : outdated && u.supported ? ["warn", `Update available: grandMA3 runs <b>${esc(running)}</b>, this Boothmate has <b>${esc(bundled)}</b>. One click updates it, between songs.`, false]
+    : outdated ? ["warn", `grandMA3 runs <b>${esc(running)}</b>, which cannot update itself. Install <b>${esc(bundled)}</b> by hand once (below); from then on it updates with one click.`, true]
+    : older(p.bundled, running) ? ["ok", `grandMA3 runs <b>${esc(running)}</b>, newer than this Boothmate's <b>${esc(bundled)}</b>. Nothing to do here.`, false]
+    : ["ok", `Up to date: grandMA3 runs plugin <b>${esc(running)}</b>, the one this Boothmate comes with.`, false];
+  setHtml($("plugin-ver"), `<span class="dot ${lv}"></span><span>${msg}</span>`);
+  // Open the manual steps when they are the way to go; after that the user decides.
+  const key = manual ? "manual" : "auto";
+  if (key !== pluginManualKey) { pluginManualKey = key; $("plugin-manual").open = manual; }
   const late = pending && u.updated && Date.now() - u.updated > 30000;
   $("plugin-update").hidden = !(outdated && u.supported) && !pending;
   $("plugin-update").disabled = pending && !late;
+  $("plugin-update").textContent = `Update to ${bundled}`;
   const text = {
     sent: `Sending plugin ${u.target} to grandMA3 …`,
     restarting: late ? `No answer from plugin ${u.target} yet. Look at the grandMA3 command line feedback; if the plugin is stopped, start it with Plugin "boothmate".`
       : `grandMA3 is replacing the plugin with ${u.target} (macro "Boothmate plugin update", a few seconds) …`,
     done: `Done: ${u.msg || ""}`,
-    failed: `Update failed: ${u.msg || ""} You can still copy the plugin below and import it by hand.`,
+    failed: `Update failed: ${u.msg || ""} You can still install it by hand (below).`,
   }[u.state];
   $("plugin-update-msg").hidden = !text;
   if (text) $("plugin-update-msg").textContent = text;
+  if (u.state === "failed" && pluginManualKey !== "failed") { pluginManualKey = "failed"; $("plugin-manual").open = true; }
   if (u.state === "done" && u.updated !== pluginDoneSeen) { pluginDoneSeen = u.updated; loadPlugin(); }
   setHtml($("plugin-libs"), p.libraries.length ? p.libraries.map((l, i) => `<tr>
       <td>${l.kind === "drive" ? "This drive (show stick)" : "This computer (onPC)"}</td>
       <td><code>${esc(l.path)}</code></td>
-      <td>${l.installed ? "has " + esc(l.installed) : "no plugin yet"}</td>
-      <td><button data-lib="${i}">${l.installed === p.bundled ? "Copy again" : l.installed ? "Update plugin" : "Copy plugin"}</button></td></tr>`).join("")
+      <td>${l.installed ? "holds " + esc(l.installed) : "no Boothmate plugin"}</td>
+      <td><button data-lib="${i}">${l.installed === p.bundled ? "Copy again" : `Copy ${esc(bundled)} here`}</button></td></tr>`).join("")
     : `<tr><td class="muted">No grandMA3 library found on this computer or drive. Import <code>lua/boothmate.xml</code> from the Boothmate folder instead.</td></tr>`);
 }
+let pluginManualKey = null;
 let pluginDoneSeen = null;
 $("plugin-update").onclick = async () => {
   if (!await ask("Update the Boothmate plugin in grandMA3?\n\ngrandMA3 runs ReloadAllPlugins, which reloads every plugin, and restarts Boothmate's plugin. Do it between songs, not during a cue. Save the show afterwards to keep the new plugin.", { ok: "Update" })) return;
@@ -1858,7 +1880,7 @@ $("plugin-libs").onclick = async e => {
   if (!b || !pluginInfo) return;
   const r = await fetch("/api/plugin/install", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ library: pluginInfo.libraries[+b.dataset.lib].path }) });
   $("plugin-msg").hidden = false;
-  $("plugin-msg").textContent = r.ok ? `Done: ${await r.text()}. Now import it in grandMA3 (steps above).` : `Failed: ${await r.text()}`;
+  $("plugin-msg").textContent = r.ok ? `Done: ${await r.text()}. Now import it in grandMA3 (step 2).` : `Failed: ${await r.text()}`;
   loadPlugin();
 };
 
