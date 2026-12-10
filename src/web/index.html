@@ -409,6 +409,9 @@
   .seqs { display: flex; flex-direction: column; gap: 8px; }
   .seqr { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 10px; align-items: center; background: #131115; border: 1px solid #38333e; border-radius: 10px; padding: 8px 10px; }
   .seqr.act { border-color: #245a3a; }
+  .seqr.kept { border-color: var(--warn); }
+  .seqr .sh button.lkb { align-self: flex-start; margin-top: 6px; min-height: 26px; padding: 2px 10px; font-size: 12px; }
+  .seqr .sh button.lkb.on { border-color: var(--warn); color: var(--warn); }
   .seqr .sh { display: flex; flex-direction: column; min-width: 0; }
   .seqr .sh b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .seqr .sh span { font-size: 12px; color: var(--muted); }
@@ -1991,7 +1994,7 @@ function renderAutopilot(st) {
     <div><small>Source</small><b>${src}</b><span class="s">${r.player == null ? "tempo master" : "fixed player"} · ${apBpm(st).toFixed(2)} BPM</span></div>
     <div>${where}</div>
     <div><small>Energy</small><b>${v.level ? lvl(v.level) + LEVELS[v.level - 1] : "–"}</b><span class="s">${v.pre_roll ? "pre-roll into the peak" : v.source === "bars" ? "fixed level" : v.kind ? "from " + esc(v.phrase) : ""}</span></div>
-    <div><small>Look · Palette</small><b>${esc(v.look ? v.look.replace(r.prefix, "") : "–")}</b><span class="s">${v.seq ? `Seq ${v.seq} cue ${fmtNum(v.cue)}` : ""}${v.palette ? ` · palette “${esc(v.palette)}”${ap.palette_lock != null ? " (kept)" : ""}` : ""}</span></div>`);
+    <div><small>Look · Palette</small><b>${esc(v.look ? v.look.replace(r.prefix, "") : "–")}</b><span class="s">${v.seq ? `Seq ${v.seq} cue ${fmtNum(v.cue)}${ap.look_lock === v.seq ? " (kept)" : ""}` : ""}${v.palette ? ` · palette “${esc(v.palette)}”${ap.palette_lock != null ? " (kept)" : ""}` : ""}</span></div>`);
   const next = v.next.map((n, i) => `<div class="ev${i === 0 && n.level === 4 && n.beats <= 16 ? " soon" : ""}">${lvl(n.level)}${esc(n.text)}<b>in ${n.beats} beat${n.beats === 1 ? "" : "s"}</b></div>`);
   if (state === "paused") next.unshift(`<div class="ev pause"><span>${esc(v.pause || "Paused")}</span><button data-ap-resume>Resume</button></div>`);
   else next.push(`<div class="ev"><span class="muted">Manual input</span><b>${ap.touch ? ago(ap.touch.at) : "none"}</b></div>`);
@@ -2035,7 +2038,9 @@ function renderAutopilot(st) {
     const uses = c % 1 ? "not used" : lowerList.length ? `uses ${fmtNum(Math.max(...lowerList))}` : l.cues.length ? `uses ${fmtNum(Math.min(...l.cues.filter(x => x % 1 === 0)))}` : "";
     return `<div class="cuet ${has ? "" : "miss"} ${act ? "act" : ""}"><b>${fmtNum(c)} ${label}</b><span>${has ? (act ? "running" : "&nbsp;") : "missing → " + uses}</span><i style="background:${has ? (c % 1 ? "#f0b42966" : LEVEL_COLORS[c - 1]) : "transparent"}"></i></div>`;
   };
-  const rows = ap.looks.map(l => `<div class="seqr ${l.seq === v.seq ? "act" : ""}"><div class="sh"><b>${esc(l.name)}</b><span>Sequence ${l.seq}${l.seq === v.seq ? " · running" : ""}</span></div>
+  const canPick = ap.supported && st.connections.plugin_connected;
+  const rows = ap.looks.map(l => `<div class="seqr ${l.seq === v.seq ? "act" : ""} ${ap.look_lock === l.seq ? "kept" : ""}"><div class="sh"><b>${esc(l.name)}</b><span>Sequence ${l.seq}${l.seq === v.seq ? " · running" : ""}${ap.look_lock === l.seq ? " · kept" : ""}</span>
+    ${ap.look_lock === l.seq ? `<button class="lkb on" data-lookseq="" title="The autopilot changes looks again">Rotate again</button>` : `<button class="lkb" data-lookseq="${l.seq}" title="Switch to this look now and keep it; the levels still follow the music" ${canPick ? "" : "disabled"}>Use this look</button>`}</div>
     <div class="cues">${[[1, "Calm"], [2, "Groove"], [3, "Build"], [3.5, "Pre-roll"], [4, "Peak"]].map(([c, n]) => cueTile(l, c, n)).join("")}</div></div>`);
   const p = ap.palette;
   rows.push(p ? `<div class="seqr"><div class="sh"><b>${esc(p.name)}</b><span>Sequence ${p.seq} · palette${r.palette_on ? "" : " (off)"}</span></div>
@@ -2089,6 +2094,8 @@ $("ap-new").onclick = async () => {
   if (name && name.trim()) post("/api/autopilot/create", { name: name.trim() });
 };
 $("ap-looks").addEventListener("click", e => {
+  const lk = e.target.closest("[data-lookseq]");
+  if (lk && !lk.disabled) { post("/api/autopilot/look", { seq: lk.dataset.lookseq === "" ? null : Number(lk.dataset.lookseq) }); return; }
   const b = e.target.closest("[data-palcue]");
   if (!b || b.disabled) return;
   const c = b.dataset.palcue === "" ? null : Number(b.dataset.palcue);
