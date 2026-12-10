@@ -5,7 +5,9 @@
 -- connects to this plugin over TCP. The plugin changes only these things, and only when Boothmate
 -- asks: the tempo of speed masters (Master 3.x) for the tempo link; the OSC lines, the Art-Net
 -- timecode input and the autostart macro and DMX remote when the user presses "Set up in
--- grandMA3"; and the plugin itself when the user presses "Update plugin in grandMA3". No other
+-- grandMA3"; the plugin itself when the user presses "Update plugin in grandMA3"; and, for the
+-- autopilot, Goto and Off on sequences whose name starts with the autopilot prefix (or is the
+-- palette name) and new, empty sequences of that kind when the user asks for one. No other
 -- commands are accepted.
 --
 -- Start:  Plugin "boothmate"                       listen on 127.0.0.1:9002
@@ -27,6 +29,12 @@
 --                                                               add or fix them, then report
 --                        {"op":"update","version":"0.4.0","xml":"...","lua":"..."}
 --                                                               replace this plugin (see selfUpdate)
+--                        {"op":"ap_scan","prefix":"AP ","palette":"AP Palette"}
+--                                                               report look and palette sequences
+--                        {"op":"ap_go","seq":211,"cue":3.5,"fade":2}   Goto that cue with that fade
+--                        {"op":"ap_off","seq":211,"fade":2}             Off with that fade
+--                        {"op":"ap_create","name":"AP Sweep","palette":false}
+--                                                               new sequence with empty cues 1-4 (+3.5)
 --   plugin -> Boothmate  {"ev":"hello","plugin":"0.1.0","ma":"2.5.1.1"}
 --                        {"ev":"page","page":1,"executors":[{no,class,obj,name,addr,color,active,fader,cue}]}
 --                        {"ev":"setup","osc":{input,output,lines:[...]},"artnet":{input,timecode:[...]},
@@ -34,6 +42,8 @@
 --                        {"ev":"update","state":"restarting"|"failed","version":"...","msg":"..."}
 --                        {"ev":"modifier","on":true,"keyword":"Store","text":"Store "}
 --                                                               keyword absent = nothing armed
+--                        {"ev":"ap_scan","looks":[{seq,name,cues}],"palette":{seq,name,cues,names}}
+--                        {"ev":"ap_created","seq":212} or {"ev":"ap_created","msg":"why not"}
 --                        {"ev":"error","msg":"..."}
 --
 -- Change detection: HookObjectChange on every assigned object, its appearance and the pools
@@ -47,7 +57,7 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.6.1"
+local VERSION = "0.7.1"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
@@ -814,6 +824,193 @@ local function servicePending()
   end
 end
 
+---------------------------------------------------------------------------------------------
+-- Autopilot: look sequences (name starts with the prefix, cues 1-4 = energy levels, 3.5 =
+-- pre-roll) and the palette sequence (one cue per colour palette). See src/autopilot.rs.
+---------------------------------------------------------------------------------------------
+
+-- Cue, name and colour (the energy level colours of the Boothmate web UI).
+local AP_LEVELS = {
+  { 1, "Calm", 0x5b, 0x7f, 0xae },
+  { 2, "Groove", 0x3c, 0xcf, 0x7a },
+  { 3, "Build", 0xf0, 0xb4, 0x29 },
+  { 3.5, "Pre-roll", 0xf0, 0x8c, 0x29 },
+  { 4, "Peak", 0xef, 0x53, 0x50 },
+}
+local AP_PALETTES = { "Palette 1", "Palette 2", "Palette 3" }
+local AP_MAX_FADE = 60
+
+-- cue.no is the cue number times 1000 (cue 3.5 reads 3500, checked in onPC 2.5.1.1). Cue 0
+-- (CueZero) and the OffCue (no number) are children of class Cue too and are left out.
+local function cueNumber(cue)
+  local name = field(cue, "name")
+  if name == "OffCue" or name == "CueZero" then return nil end
+  local n = tonumber(field(cue, "no"))
+  if n == nil then return nil end
+  n = n / 1000
+  if n <= 0 then return nil end
+  return n
+end
+
+local function fmtNum(n)
+  if n % 1 == 0 then return string.format("%d", n) end
+  return (string.format("%.3f", n):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+local function sequencePool()
+  return field(DataPool(), "Sequences")
+end
+
+local function startsWith(s, prefix)
+  return prefix ~= "" and s:sub(1, #prefix) == prefix
+end
+
+S.ap = S.ap or { prefix = "AP ", palette = "AP Palette", owned = {} }
+
+local function apScan(msg)
+  if type(msg.prefix) == "string" and msg.prefix ~= "" then S.ap.prefix = msg.prefix end
+  if type(msg.palette) == "string" and msg.palette ~= "" then S.ap.palette = msg.palette end
+  local looks, palette, owned = {}, nil, {}
+  for _, seq in ipairs(kids(sequencePool())) do
+    local no = math.tointeger(tonumber(field(seq, "no")))
+    local name = tostring(field(seq, "name") or "")
+    local isPalette = name == S.ap.palette
+    if no and (isPalette or startsWith(name, S.ap.prefix)) then
+      local cues, names = {}, {}
+      for _, c in ipairs(kids(seq)) do
+        local n = cueNumber(c)
+        if n then
+          cues[#cues + 1] = n
+          names[#names + 1] = tostring(field(c, "name") or "")
+        end
+      end
+      owned[no] = true
+      local entry = { seq = no, name = name }
+      if #cues > 0 then entry.cues = cues end
+      if isPalette then
+        if #names > 0 then entry.names = names end
+        palette = entry
+      else
+        looks[#looks + 1] = entry
+      end
+    end
+  end
+  S.ap.owned = owned
+  local out = { ev = "ap_scan" }
+  if #looks > 0 then out.looks = looks end
+  if palette then out.palette = palette end
+  return out
+end
+
+-- Only sequences found by the last scan, only plain numbers.
+local function apArgs(msg)
+  local seq = math.tointeger(tonumber(msg.seq))
+  if not seq or not S.ap.owned[seq] then return nil, "not an autopilot sequence: " .. tostring(msg.seq) end
+  local fade = tonumber(msg.fade) or 0
+  if fade ~= fade or fade < 0 then fade = 0 end
+  if fade > AP_MAX_FADE then fade = AP_MAX_FADE end
+  return seq, fade
+end
+
+local function apGo(msg)
+  local seq, fade = apArgs(msg)
+  if not seq then return fade end
+  local cue = tonumber(msg.cue)
+  if not cue or cue ~= cue or cue <= 0 or cue > 9999 then return "bad cue" end
+  Cmd(string.format("Goto Sequence %d Cue %s Fade %s", seq, fmtNum(cue), fmtNum(fade)))
+end
+
+local function apOff(msg)
+  local seq, fade = apArgs(msg)
+  if not seq then return fade end
+  Cmd(string.format("Off Sequence %d Fade %s", seq, fmtNum(fade)))
+end
+
+-- The appearance "AP <level>" for a level cue: found by name, else stored on the first free
+-- number from 101, and coloured like the level in the web UI. A new appearance is transparent;
+-- BackRGBA "RRGGBBAA" sets the background in one command (checked in onPC 2.5.1.1). Returns
+-- its number, or nil.
+local function apAppearance(level)
+  local name = "AP " .. level[2]
+  local pool = field(ShowData(), "Appearances")
+  local used = {}
+  for _, a in ipairs(kids(pool)) do
+    local no = math.tointeger(tonumber(field(a, "no")))
+    if no then used[no] = true end
+    if tostring(field(a, "name") or "") == name and no then return no end
+  end
+  local n = 101
+  while used[n] do n = n + 1 end
+  Cmd(string.format('Store Appearance %d "%s" /NoConfirmation', n, name))
+  Cmd(string.format('Set Appearance %d Property "BackRGBA" "%02X%02X%02XFF"', n, level[3], level[4], level[5]))
+  return n
+end
+
+-- A new sequence on the first free number from 101, with empty, named cues. Only with an
+-- empty programmer: Store would put its values into the cues.
+local function apCreate(msg)
+  local name = tostring(msg.name or "")
+  if name == "" or name:find('"', 1, true) or #name > 60 then return nil, "bad name" end
+  local isPalette = msg.palette == true
+  if not isPalette and not startsWith(name, S.ap.prefix) then return nil, "name must start with " .. S.ap.prefix end
+  if isPalette and name ~= S.ap.palette then return nil, "palette name differs" end
+  local used = {}
+  for _, seq in ipairs(kids(sequencePool())) do
+    local no = math.tointeger(tonumber(field(seq, "no")))
+    if no then used[no] = true end
+    if tostring(field(seq, "name") or "") == name then return nil, "a sequence named " .. name .. " exists" end
+  end
+  local empty = S.programmerEmpty()
+  if empty == nil then return nil, "cannot read the programmer in this grandMA3 version" end
+  if not empty then
+    return nil, "the programmer is not empty: clear it first, so nothing is stored into the new cues"
+  end
+  local n = 101
+  while used[n] do n = n + 1 end
+  local cues = {}
+  if isPalette then
+    for i, label in ipairs(AP_PALETTES) do cues[#cues + 1] = { i, label } end
+  else
+    cues = AP_LEVELS
+  end
+  for _, c in ipairs(cues) do
+    Cmd(string.format('Store Sequence %d Cue %s "%s" /NoConfirmation', n, fmtNum(c[1]), c[2]))
+    if c[3] then
+      local ok, a = pcall(apAppearance, c)
+      if ok and a then
+        Cmd(string.format("Assign Appearance %d At Sequence %d Cue %s", a, n, fmtNum(c[1])))
+      else
+        log("autopilot: no appearance for cue %s: %s", fmtNum(c[1]), tostring(a))
+      end
+    end
+  end
+  Cmd(string.format('Label Sequence %d "%s"', n, name))
+  -- The executor shows the colour of the running cue (the cue appearances sit on part 0).
+  if not isPalette then Cmd(string.format('Set Sequence %d Property "PreferCueAppearance" "Yes"', n)) end
+  return n
+end
+
+-- True when no channel has programmer values (a selection alone is fine), nil when grandMA3
+-- cannot tell. Every patched subfixture's UI channels are read with GetProgPhaser: a channel
+-- has values when one of its active masks is set (like the gma3-mcp bridge does it).
+function S.programmerEmpty()
+  local okN, n = pcall(GetSubfixtureCount)
+  if not okN or type(n) ~= "number" then return nil end
+  for i = 0, math.floor(n) - 1 do
+    local okU, uis = pcall(GetUIChannels, i, false)
+    if okU and type(uis) == "table" then
+      for _, ui in ipairs(uis) do
+        local okP, p = pcall(GetProgPhaser, ui, false)
+        if okP and type(p) == "table" then
+          local mask = (tonumber(p.mask_active_value) or 0) + (tonumber(p.mask_active_phaser) or 0) + (tonumber(p.mask_individual) or 0)
+          if mask ~= 0 then return false end
+        end
+      end
+    end
+  end
+  return true
+end
+
 local function handle(cl, line)
   local ok, msg = pcall(json.decode, line)
   if not ok or type(msg) ~= "table" then return true end
@@ -865,6 +1062,20 @@ local function handle(cl, line)
       r.autostart = okA and a or { error = tostring(a) }
     end
     send(cl, ok and r or { ev = "error", msg = "setup failed: " .. tostring(r) })
+  elseif msg.op == "ap_scan" and cl.ready then
+    local ok, r = pcall(apScan, msg)
+    send(cl, ok and r or { ev = "error", msg = "autopilot scan failed: " .. tostring(r) })
+  elseif (msg.op == "ap_go" or msg.op == "ap_off") and cl.ready then
+    local ok, err = pcall(msg.op == "ap_go" and apGo or apOff, msg)
+    if not ok or err then send(cl, { ev = "error", msg = "autopilot: " .. tostring(err) }) end
+  elseif msg.op == "ap_create" and cl.ready then
+    local ok, n, why = pcall(apCreate, msg)
+    if ok and n then
+      log("autopilot: created sequence %d %s", n, tostring(msg.name))
+      send(cl, { ev = "ap_created", seq = n })
+    else
+      send(cl, { ev = "ap_created", msg = ok and why or tostring(n) })
+    end
   elseif msg.op == "update" and cl.ready then
     local ok, r = pcall(selfUpdate, msg)
     if not ok then

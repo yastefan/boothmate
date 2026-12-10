@@ -67,6 +67,12 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/cdj/record", post(record_cdj))
         .route("/api/cdj/track/{key}", get(cdj_track))
         .route("/api/tempo", post(set_tempo))
+        .route("/api/autopilot", post(set_autopilot))
+        .route("/api/autopilot/switch", post(switch_autopilot))
+        .route("/api/autopilot/scan", post(scan_autopilot))
+        .route("/api/autopilot/learn", post(learn_autopilot))
+        .route("/api/autopilot/create", post(create_autopilot))
+        .route("/api/autopilot/palette", post(palette_autopilot))
         .route("/api/timecode", post(set_timecode))
         .route("/api/log", post(recent_log))
         .route("/api/modules", post(set_modules))
@@ -200,11 +206,13 @@ async fn set_colors(Ax(app): Ax<Arc<App>>, Json(r): Json<ColorsReq>) -> impl Int
     if r.device.is_empty() {
         return (StatusCode::BAD_REQUEST, "pick a controller");
     }
-    if r.colors
-        .iter()
-        .any(|c| c.color != mapping::NO_COLOR && crate::midi::device::parse_color(&c.color).is_none())
-    {
-        return (StatusCode::BAD_REQUEST, "colours must be #rrggbb or \"none\"");
+    if r.colors.iter().any(|c| {
+        c.color != mapping::NO_COLOR && crate::midi::device::parse_color(&c.color).is_none()
+    }) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "colours must be #rrggbb or \"none\"",
+        );
     }
     app.update(|st| {
         if r.colors.is_empty() {
@@ -603,6 +611,133 @@ async fn set_tempo(
         st.tempo.rules = rules;
         st.tempo.sent.clear();
     });
+    (StatusCode::OK, "ok".to_string())
+}
+
+/// Replaces the autopilot settings and saves them to autopilot.toml. The look prefix or palette
+/// name may have changed, so the sequences are read again.
+async fn set_autopilot(
+    Ax(app): Ax<Arc<App>>,
+    Json(mut rules): Json<crate::autopilot::AutoFile>,
+) -> impl IntoResponse {
+    rules.fixed_level = rules.fixed_level.clamp(1, 4);
+    rules.bars = rules.bars.clamp(1, 256);
+    if let Err(e) = crate::autopilot::save(&app.dir, &rules) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("cannot save autopilot.toml: {e}"),
+        );
+    }
+    let rescan = {
+        let st = app.state.lock().unwrap();
+        let old = &st.autopilot.rules;
+        old.prefix != rules.prefix || old.palette != rules.palette
+    };
+    app.update(|st| st.autopilot.rules = rules);
+    if rescan {
+        crate::autopilot::request_scan(&app);
+    }
+    (StatusCode::OK, "ok".to_string())
+}
+
+#[derive(Deserialize)]
+struct ApSwitch {
+    /// on, off, toggle (like the MIDI key), resume.
+    to: String,
+}
+
+async fn switch_autopilot(Ax(app): Ax<Arc<App>>, Json(r): Json<ApSwitch>) -> impl IntoResponse {
+    app.update(|st| {
+        let ap = &mut st.autopilot;
+        match r.to.as_str() {
+            "on" => ap.rules.on = true,
+            "off" => ap.rules.on = false,
+            "resume" => ap.resume_now = true,
+            _ => crate::autopilot::toggle(ap),
+        }
+    });
+    "ok"
+}
+
+async fn scan_autopilot(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
+    if !app.state.lock().unwrap().autopilot.supported {
+        return (
+            StatusCode::CONFLICT,
+            format!(
+                "Needs plugin {} or later in grandMA3.",
+                crate::autopilot::PLUGIN
+            ),
+        );
+    }
+    crate::autopilot::request_scan(&app);
+    (StatusCode::OK, "ok".to_string())
+}
+
+#[derive(Deserialize)]
+struct ApPalette {
+    /// Palette cue to call and keep, none = back to one per track.
+    cue: Option<f32>,
+}
+
+async fn palette_autopilot(Ax(app): Ax<Arc<App>>, Json(r): Json<ApPalette>) -> impl IntoResponse {
+    match crate::autopilot::pick_palette(&app, r.cue) {
+        Ok(()) => (StatusCode::OK, "ok".to_string()),
+        Err(e) => (StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ApLearn {
+    on: bool,
+    /// Forget the learned key.
+    #[serde(default)]
+    clear: bool,
+}
+
+async fn learn_autopilot(Ax(app): Ax<Arc<App>>, Json(r): Json<ApLearn>) -> impl IntoResponse {
+    app.update(|st| {
+        st.autopilot.learning = r.on;
+        if r.clear {
+            st.autopilot.rules.key = None;
+        }
+    });
+    "ok"
+}
+
+#[derive(Deserialize)]
+struct ApCreate {
+    /// Name without the prefix.
+    name: String,
+    /// The palette sequence instead of a look.
+    #[serde(default)]
+    palette: bool,
+}
+
+/// Asks the plugin to create a look sequence (cues 1-4 and 3.5) or the palette sequence.
+async fn create_autopilot(Ax(app): Ax<Arc<App>>, Json(r): Json<ApCreate>) -> impl IntoResponse {
+    let st = app.state.lock().unwrap();
+    if !st.connections.plugin_connected || !st.autopilot.supported {
+        return (
+            StatusCode::CONFLICT,
+            format!(
+                "Needs the grandMA3 plugin {} or later.",
+                crate::autopilot::PLUGIN
+            ),
+        );
+    }
+    let rules = &st.autopilot.rules;
+    let name = if r.palette {
+        rules.palette.clone()
+    } else {
+        let n = r.name.trim();
+        if n.is_empty() || n.contains('"') {
+            return (StatusCode::BAD_REQUEST, "Give the look a name.".to_string());
+        }
+        format!("{}{n}", rules.prefix)
+    };
+    let op = serde_json::json!({ "op": "ap_create", "name": name, "palette": r.palette });
+    drop(st);
+    let _ = app.plugin_ops.send(op.to_string());
     (StatusCode::OK, "ok".to_string())
 }
 

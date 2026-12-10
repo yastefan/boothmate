@@ -40,7 +40,7 @@ A longer write-up in German is on [freudundlight.de](https://www.freudundlight.d
 
 No hardware at hand? The **Virtual controller** (MIDI & Mapping) and the **Simulator** (CDJs) let you try everything at home.
 
-The [guide](docs/guide.md) has the details: manual OSC setup, button modes and LED values, tempo link and beat actions, Art-Net timecode, recording and replaying DJ Link traffic, start at login, and running Boothmate on a separate machine. Before a first night with real players, see the [club checklist](docs/club-checklist.md).
+The [guide](docs/guide.md) has the details: manual OSC setup, button modes and LED values, tempo link and beat actions, the phrase autopilot, Art-Net timecode, recording and replaying DJ Link traffic, start at login, and running Boothmate on a separate machine. Before a first night with real players, see the [club checklist](docs/club-checklist.md).
 
 ## Screenshots
 

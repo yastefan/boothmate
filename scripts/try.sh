@@ -7,7 +7,7 @@
 #
 # Builds go to ~/Boothmate-try/<branch>/Boothmate. A boothmate.toml in ~/Boothmate-try is
 # copied into each build, so your settings stay the same; settings changed in the web UI are carried
-# over from the previous build into it. MIDI mappings (midi.toml), mapping presets (presets/) and tempo rules (tempo.toml) are carried
+# over from the previous build into it. MIDI mappings (midi.toml), mapping presets (presets/) tempo rules (tempo.toml) and autopilot settings (autopilot.toml) are carried
 # over from the previous build to ~/Boothmate-try. A running Boothmate is stopped first.
 set -eu
 
@@ -33,7 +33,7 @@ fi
 dir="$root/$branch"
 mkdir -p "$root"
 # boothmate.toml too, so switches set in the web UI (DJ Link, MIDI, ...) survive the next build.
-for name in boothmate.toml midi.toml tempo.toml; do
+for name in boothmate.toml midi.toml tempo.toml autopilot.toml; do
   for old in "$root"/*/Boothmate/$name "$root"/*/*/Boothmate/$name; do
     [ -f "$old" ] || continue
     if [ ! -f "$root/$name" ] || [ "$old" -nt "$root/$name" ]; then cp -p "$old" "$root/$name"; fi
@@ -57,6 +57,7 @@ xattr -dr com.apple.quarantine "$dir/Boothmate" 2>/dev/null || true
 [ -f "$root/boothmate.toml" ] && cp "$root/boothmate.toml" "$dir/Boothmate/"
 [ -f "$root/midi.toml" ] && cp "$root/midi.toml" "$dir/Boothmate/"
 [ -f "$root/tempo.toml" ] && cp "$root/tempo.toml" "$dir/Boothmate/"
+[ -f "$root/autopilot.toml" ] && cp "$root/autopilot.toml" "$dir/Boothmate/"
 mkdir -p "$dir/Boothmate/presets"
 for f in "$root"/presets/*.toml; do [ -f "$f" ] && cp -p "$f" "$dir/Boothmate/presets/"; done
 

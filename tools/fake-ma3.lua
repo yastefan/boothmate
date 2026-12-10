@@ -10,6 +10,10 @@
 --
 -- Timeline: cues run on sequences 1 and 2, fader 2 moves, sequence 3 is relabelled (hook), the
 -- page changes to 2, to 3 (not in the show) and back to 1.
+--
+-- Autopilot: the sequence pool has two looks (211 "AP Sweep" with cues 1-4 and 3.5, 212
+-- "AP Ballyhoo" with 1-4) and the palette 300 "AP Palette". Goto / Off / Store / Label on
+-- sequences work and send OSC like onPC. FAKE_MA3_PROGRAMMER=1 acts like a programmer with values.
 
 local socket = require("socket")
 package.preload.json = package.preload.json or function()
@@ -63,6 +67,45 @@ local seqs = {
   sequence(2, "MCP Test", { "Warm", "Rot", "Blau" }, appearances[2]),
   sequence(3, "Strobe", { "Fast" }, nil),
 }
+-- Autopilot sequences: cue numbers times 1000 like onPC, with CueZero and OffCue.
+local function apSequence(no, name, cues)
+  local s = object("Sequence", "14.14.1.7." .. no, { no = no, name = name })
+  s.cueList, s.fader = {}, 100
+  for _, c in ipairs(cues) do s.cueList[#s.cueList + 1] = { no = math.floor(c[1] * 1000 + 0.5), name = c[2] } end
+  function s:Children()
+    local t = { { no = 0, name = "CueZero" } }
+    for _, c in ipairs(self.cueList) do t[#t + 1] = c end
+    table.insert(t, 1, { name = "OffCue" }) -- no number, like onPC
+    return t
+  end
+  function s:IsRunningPlayback() return self.current ~= nil end
+  function s:GetFader() return self.fader end
+  function s:CurrentChild() return self.current end
+  return s
+end
+local levels = { { 1, "Calm" }, { 2, "Groove" }, { 3, "Build" }, { 3.5, "Pre-roll" }, { 4, "Peak" } }
+seqs[211] = apSequence(211, "AP Sweep", levels)
+seqs[212] = apSequence(212, "AP Ballyhoo", { { 1, "Calm" }, { 2, "Groove" }, { 3, "Build" }, { 4, "Peak" } })
+seqs[300] = apSequence(300, "AP Palette", { { 1, "Amber / Blue" }, { 2, "Magenta" }, { 3, "Cyan" } })
+local sequencePool = object("Pool", "14.14.1.7", {})
+function sequencePool:Children()
+  local t = {}
+  for _, s in pairs(seqs) do t[#t + 1] = s end
+  table.sort(t, function(a, b) return a.no < b.no end)
+  return t
+end
+local apCommands = {}
+local appearancePool = object("Pool", "14.6", {})
+function appearancePool:Children() return appearances end
+local programmerCount = tonumber(os.getenv("FAKE_MA3_PROGRAMMER") or "0") or 0
+-- Programmer values as GetProgPhaser reports them: 8 subfixtures with 3 UI channels each.
+GetSubfixtureCount = function() return 8 end
+GetUIChannels = function(i) return { i * 3, i * 3 + 1, i * 3 + 2 } end
+GetProgPhaser = function(ui)
+  local set = ui < programmerCount
+  return { mask_active_value = set and 1 or 0, mask_active_phaser = 0, mask_individual = 0 }
+end
+
 local group = object("Group", "14.14.1.6.1", { no = 1, name = "Spots" })
 local speed = object("Master", "14.13.3.1", { no = 1, name = "Speed1" })
 
@@ -143,8 +186,68 @@ end
 dmxRemotes.Enabled = "No"
 local cdRemotes = false
 local runMacro -- set below; macros run after the plugin's frame, like on the console
+local osc -- OSC output, defined below
+local function apCmd(cmd)
+  local sn, cue, fade = cmd:match("^Goto Sequence (%d+) Cue ([%d%.]+) Fade ([%d%.]+)$")
+  if sn then
+    local s = seqs[tonumber(sn)]
+    if not s or not s.cueList then return true end
+    for _, c in ipairs(s.cueList) do
+      if c.no == math.floor(tonumber(cue) * 1000 + 0.5) then s.current = c end
+    end
+    apCommands[#apCommands + 1] = cmd
+    -- Like onPC: OSC output for the change (Goto from the command line is not OSC input).
+    osc("/" .. s:Addr(), "Goto", 1, s.name .. ";" .. cue .. " " .. (s.current and s.current.name or ""))
+    return true
+  end
+  sn, fade = cmd:match("^Off Sequence (%d+) Fade ([%d%.]+)$")
+  if sn then
+    local s = seqs[tonumber(sn)]
+    if s then s.current = nil; osc("/" .. s:Addr(), "Off", 1, s.name) end
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
+  local no, c, label = cmd:match('^Store Sequence (%d+) Cue ([%d%.]+) "([^"]*)" /NoConfirmation$')
+  if no then
+    no = tonumber(no)
+    seqs[no] = seqs[no] or apSequence(no, "Seq " .. no, {})
+    local list = seqs[no].cueList
+    list[#list + 1] = { no = math.floor(tonumber(c) * 1000 + 0.5), name = label }
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
+  local an, aname = cmd:match('^Store Appearance (%d+) "([^"]*)" /NoConfirmation$')
+  if an then
+    local a = object("Appearance", "14.6." .. an, { no = tonumber(an), name = aname })
+    function a:Set(p, v) self[p] = v end
+    appearances[#appearances + 1] = a
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
+  local sa, rgba = cmd:match('^Set Appearance (%d+) Property "BackRGBA" "(%x+)"$')
+  if sa then
+    for _, a in ipairs(appearances) do if a.no == tonumber(sa) then a.BackRGBA = rgba end end
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
+  local ps = cmd:match('^Set Sequence (%d+) Property "PreferCueAppearance" "Yes"$')
+  if ps then seqs[tonumber(ps)].PreferCueAppearance = "Yes"; apCommands[#apCommands + 1] = cmd; return true end
+  local aa, as, ac = cmd:match("^Assign Appearance (%d+) At Sequence (%d+) Cue ([%d%.]+)$")
+  if aa then
+    for _, c in ipairs(seqs[tonumber(as)].cueList) do
+      if c.no == math.floor(tonumber(ac) * 1000 + 0.5) then c.Appearance = tonumber(aa) end
+    end
+    print(string.format("fake-ma3: appearance %s (%s) on sequence %s cue %s", aa, appearances[#appearances].BackRGBA and "coloured" or "no colour", as, ac))
+    apCommands[#apCommands + 1] = cmd
+    return true
+  end
+  local ln, name = cmd:match('^Label Sequence (%d+) "([^"]*)"$')
+  if ln and seqs[tonumber(ln)] then seqs[tonumber(ln)].name = name; apCommands[#apCommands + 1] = cmd; return true end
+end
+
 Cmd = function(cmd)
   print("fake-ma3: Cmd " .. cmd)
+  if apCmd(cmd) then return end
   local n = tonumber(cmd:match("^Store Macro (%d+) /NoConfirmation$"))
   if n and not macroNo(n) then
     local m = item("Macro", { no = n, name = "Macro " .. n, lines = {} })
@@ -182,9 +285,9 @@ Cmd = function(cmd)
   n = tonumber(cmd:match("^Go%+ Macro (%d+)$"))
   if n then runMacro(macroNo(n)) end
 end
-DataPool = function() return { Sequences = object("Pool", "14.14.1.7", {}), Macros = macros } end
+DataPool = function() return { Sequences = sequencePool, Macros = macros } end
 ShowData = function()
-  return { Appearances = object("Pool", "14.6", {}), OSCBase = oscBase, Remotes = { DmxRemotes = dmxRemotes } }
+  return { Appearances = appearancePool, OSCBase = oscBase, Remotes = { DmxRemotes = dmxRemotes } }
 end
 Version = function() return "2.5.1.1" end
 Printf = function(s) print(s) end
@@ -198,7 +301,7 @@ local udp = socket.udp()
 udp:setpeername("127.0.0.1", 9001)
 
 local function pad(s) s = s .. "\0"; return s .. string.rep("\0", (4 - #s % 4) % 4) end
-local function osc(addr, ...)
+osc = function(addr, ...)
   local types, data = ",", {}
   for _, a in ipairs({ ... }) do
     if math.type(a) == "integer" then types = types .. "i"; data[#data + 1] = string.pack(">i4", a)

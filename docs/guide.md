@@ -31,6 +31,14 @@ To get play state and beat numbers, Boothmate announces itself as a silent virtu
 
 **Record** in the CDJs tab saves the DJ Link traffic to `logs/djlink-*.pcap`. `boothmate --replay <file>` plays such a recording back as if the players were there, and `boothmate --check <file>` shows what Boothmate understood. Before a first test with real players, see [docs/club-checklist.md](club-checklist.md).
 
+## Autopilot
+
+The **Autopilot** tab keeps the lighting moving with the music while nobody is at the desk. The rekordbox phrases of the tempo master (or a fixed player) give an energy level: 1 Calm (intro, outro), 2 Groove (verse, down), 3 Build (up, bridge), 4 Peak (chorus). The map per rekordbox mood can be changed under the track overview. Without phrases (**Fixed bars**, or a track without analysis) the autopilot works in blocks of 32 bars at one level.
+
+In grandMA3, every look is a sequence named `AP …` (the prefix can be changed): cue 1 Calm, 2 Groove, 3 Build, 4 Peak, and optionally cue 3.5 as a pre-roll that builds up over the last bars before a peak (and from a fill-in). A missing cue uses the next lower one. **New look…** creates such a sequence with empty, named cues (the programmer must be empty) on the first free sequence number from 101. Each cue gets an appearance in the Boothmate level colour (`AP Calm` … `AP Peak`, created once and reused), and the executor shows the colour of the running cue. A level change is a `Goto` in the running look; every n phrases, and on a track change, the next look takes over. An optional palette sequence (`AP Palette`, one cue per colour palette) changes the colours with each track, so the looks themselves carry no colour. To keep one palette, click it in the Autopilot tab or call its cue in grandMA3: it stays over track changes until you click **Per track again** or switch the palette sequence off in grandMA3. The fade times are sent with each command.
+
+Manual input wins: a mapped MIDI control, or a sequence changed in grandMA3 that is not an autopilot sequence, pauses the autopilot until the next phrase (or after 8 bars, or until resumed by hand). The big switch, or a learned MIDI key (lit while running, dim while paused), switches it on and off and resumes a pause. A jump or loop on the player re-locks to the new position with the look-rotation fade. Needs plugin 0.7.1. Saved in `autopilot.toml`.
+
 ## Notes
 
 grandMA3 itself binds the OSC line's port. Boothmate shares it on `127.0.0.1` (address reuse); if it cannot, the web page shows the error and Boothmate keeps retrying. In that case switch Enable Output off, wait until Boothmate listens, and switch it on again.

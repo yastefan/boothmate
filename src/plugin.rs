@@ -42,6 +42,17 @@ pub enum Event {
         #[serde(default)]
         msg: Option<String>,
     },
+    /// Look and palette sequences for the autopilot (plugin 0.7.1+).
+    #[serde(rename = "ap_scan")]
+    ApScan(crate::autopilot::Scan),
+    /// A look sequence was created (or not).
+    #[serde(rename = "ap_created")]
+    ApCreated {
+        #[serde(default)]
+        seq: Option<u32>,
+        #[serde(default)]
+        msg: Option<String>,
+    },
 }
 
 /// Asks the plugin for the OSC and Art-Net setup (plugin 0.3.0+), or to fix it.
@@ -196,6 +207,7 @@ fn handle_line(app: &Arc<App>, line: &str) {
             *app.profile.write().unwrap() = p.clone();
             let supported = crate::tempo::version_at_least(&plugin, crate::setup::SETUP_PLUGIN);
             let keys = crate::tempo::version_at_least(&plugin, crate::ma_keys::PLUGIN);
+            let autopilot = crate::tempo::version_at_least(&plugin, crate::autopilot::PLUGIN);
             app.update(|st| {
                 st.ma_keys = crate::ma_keys::MaKeys {
                     supported: keys,
@@ -206,6 +218,7 @@ fn handle_line(app: &Arc<App>, line: &str) {
                     supported,
                     ..Default::default()
                 };
+                st.autopilot.supported = autopilot;
                 st.connections.plugin_connected = true;
                 st.connections.plugin_error = None;
                 st.connections.plugin_version = Some(plugin);
@@ -217,6 +230,21 @@ fn handle_line(app: &Arc<App>, line: &str) {
                 let _ = app.plugin_ops.send(json!({ "op": "setup" }).to_string());
             }
             crate::ma_keys::send_setting(app);
+            crate::autopilot::request_scan(app);
+        }
+        Event::ApScan(scan) => {
+            app.update(|st| crate::autopilot::on_scan(st, scan));
+        }
+        Event::ApCreated { seq, msg } => {
+            match (seq, &msg) {
+                (Some(n), _) => crate::log::info(&format!("autopilot: created sequence {n}")),
+                (None, m) => crate::log::warn(&format!(
+                    "autopilot: no sequence created: {}",
+                    m.as_deref().unwrap_or("unknown reason")
+                )),
+            }
+            app.update(|st| st.autopilot.error = if seq.is_some() { None } else { msg });
+            crate::autopilot::request_scan(app);
         }
         Event::Page { page, executors } => {
             crate::log::debug(&format!(

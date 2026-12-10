@@ -359,6 +359,74 @@
   .askbox p { margin: 0 0 12px; white-space: pre-wrap; }
   .askbox input { width: 100%; box-sizing: border-box; margin-bottom: 12px; }
   .askbox .prow { justify-content: flex-end; }
+  /* Autopilot: the lighting follows the song's energy (rekordbox phrases) through look sequences. */
+  .ap-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(230px, auto); gap: 16px 24px; align-items: center; padding: 16px 18px; border-radius: 14px; background: #121419; border: 2px solid var(--line); }
+  .ap-hero.running { border-color: var(--ok); } .ap-hero.paused, .ap-hero.waiting { border-color: var(--warn); }
+  .bigsw { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .bigsw > button { width: 128px; min-height: 64px; border-radius: 32px; border: 0; background: #2a2f38; color: #c3c9d0; font-size: 18px; font-weight: 800; letter-spacing: .04em; }
+  .ap-hero.running .bigsw > button { background: var(--ok); color: #0e1014; box-shadow: 0 0 0 4px #1d3a2a; }
+  .ap-hero.paused .bigsw > button, .ap-hero.waiting .bigsw > button { background: var(--warn); color: #0e1014; box-shadow: 0 0 0 4px #3a2e10; }
+  .bigsw small { color: var(--muted); font-size: 12px; text-align: center; }
+  .bigsw small a { color: #7cbcff; cursor: pointer; }
+  .apnow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .apnow > div { background: #1b1f27; border-radius: 10px; padding: 10px 14px; min-width: 0; }
+  .apnow small { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .apnow b { display: block; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .apnow span.s { display: block; color: #c3c9d0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lvl { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; font-weight: 700; font-size: 13px; color: #0e1014 !important; vertical-align: 2px; margin-right: 6px; }
+  .lv1 { background: #5b7fae; } .lv2 { background: #3ccf7a; } .lv3 { background: #f0b429; } .lv4 { background: #ef5350; }
+  .apnext { display: flex; flex-direction: column; gap: 6px; }
+  .apnext .ev { display: flex; align-items: center; gap: 8px; background: #1b1f27; border-radius: 8px; padding: 6px 12px; font-size: 14px; min-height: 34px; }
+  .apnext .ev b { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .apnext .ev.soon { background: #3a2e10; color: #ffd779; }
+  .apnext .ev.pause { background: #3a2e10; color: #ffd779; }
+  .apnext .ev.pause button { margin-left: auto; }
+  @media (max-width: 1100px) { .ap-hero { grid-template-columns: auto minmax(0, 1fr); } .apnext { grid-column: 1 / -1; } .apnow { grid-template-columns: 1fr 1fr; } }
+  /* Settings: every field the same width, so the columns line up. */
+  .apset .setlist .it > select, .apset .setlist .it > input:not([type=checkbox]) { width: 190px; flex: none; }
+  .apset .setlist .it > input.sw { margin-right: 154px; }
+  .apset .setcol { flex: 1 1 360px; }
+  @media (max-width: 760px) { .apset .setlist .it > select, .apset .setlist .it > input:not([type=checkbox]) { width: 150px; } .apset .setlist .it > input.sw { margin-right: 114px; } }
+  #ap-ov { display: block; width: 100%; height: 280px; border-radius: 10px; background: #0b0d10; }
+  .aplegend { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 24px; margin-top: 14px; }
+  .aplegend h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
+  .aplegend h3.cur { color: var(--text); }
+  .pl { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+  .pl .k { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .pl .n { flex: 1; min-width: 0; }
+  .pl select { width: 120px; min-height: 28px; font-size: 13px; }
+  .lvrows { display: flex; flex-direction: column; gap: 6px; color: #c3c9d0; }
+  .fds { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 4px 28px; }
+  .fd { display: grid; grid-template-columns: 170px minmax(0, 1fr) 76px; align-items: center; gap: 12px; min-height: 46px; border-bottom: 1px solid #23272f; }
+  .fd label { color: #c3c9d0; }
+  .fd label small { display: block; font-size: 11px; color: var(--muted); }
+  .fd input[type=range] { width: 100%; accent-color: var(--accent); }
+  .fd output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .seqs { display: flex; flex-direction: column; gap: 8px; }
+  .seqr { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 10px; align-items: center; background: #101216; border: 1px solid #2f3742; border-radius: 10px; padding: 8px 10px; }
+  .seqr.act { border-color: #245a3a; }
+  .seqr .sh { display: flex; flex-direction: column; min-width: 0; }
+  .seqr .sh b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seqr .sh span { font-size: 12px; color: var(--muted); }
+  .cues { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .cuet { border-radius: 7px; background: #22262e; border: 1px solid var(--line); padding: 5px 8px; font-size: 12px; min-width: 0; }
+  .cuet b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cuet span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .cuet i { display: block; height: 4px; border-radius: 2px; margin-top: 4px; }
+  .cuet.act { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+  .cuet.miss { background: transparent; border-style: dashed; color: #5b6470; }
+  .cuet.miss span { color: #5b6470; }
+  .pal { display: flex; gap: 8px; flex-wrap: wrap; }
+  .palc { background: #22262e; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  .palc.act { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+  button.palc { color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+  button.palc:hover:not(:disabled) { border-color: var(--accent, #4a90d9); }
+  .palc.lock { border-color: var(--warn, #f0b429); box-shadow: inset 0 0 0 1px var(--warn, #f0b429); }
+  .palc.lock::after { content: " · kept"; color: var(--warn, #f0b429); }
+  .palc.auto { color: var(--muted, #8a93a3); }
+  .aphist { font: 12px/1.6 ui-monospace, Menlo, monospace; color: #9fd7b5; }
+  .aphist time { color: var(--muted); margin-right: 10px; }
+  @media (max-width: 760px) { .seqr { grid-template-columns: minmax(0, 1fr); } .fd { grid-template-columns: 120px minmax(0, 1fr) 64px; } }
 </style>
 </head>
 <body>
@@ -369,6 +437,7 @@
     <button data-tab="cdj"><span class="dot" id="dot-cdj"></span>CDJs</button>
     <button data-tab="mapping"><span class="dot" id="dot-mapping"></span>MIDI &amp; Mapping</button>
     <button data-tab="ma3"><span class="dot" id="dot-ma3"></span>grandMA3</button>
+    <button data-tab="autopilot"><span class="dot none" id="dot-autopilot"></span>Autopilot</button>
     <button data-tab="log">Log</button>
     <button data-tab="live">Live</button>
   </nav>
@@ -504,6 +573,89 @@
     </div>
   </section>
 
+
+  <section data-panel="autopilot" class="stack">
+    <div class="ap-hero" id="ap-hero">
+      <div class="bigsw"><button id="ap-switch" title="On / off. While paused: resume.">OFF</button><small id="ap-key"></small></div>
+      <div class="apnow" id="ap-now"></div>
+      <div class="apnext" id="ap-next"></div>
+    </div>
+    <p class="warnbox note" id="ap-note"></p>
+
+    <div class="card set apset">
+      <div class="cardhead">
+        <h2>Autopilot settings</h2>
+        <div class="right"><span class="seg" id="ap-mode"><button data-v="phrase">Phrase analysis</button><button data-v="bars">Fixed bars</button></span></div>
+      </div>
+      <div class="setcols">
+        <div class="setcol">
+          <h3>Source</h3>
+          <div class="setlist">
+            <div class="it"><span class="lbl">Follow</span><select data-ap="player"></select></div>
+            <div class="it" data-apmode="phrase"><span class="lbl">Track without analysis</span><select data-ap="no_analysis"><option value="bars">Use fixed bars</option><option value="hold">Hold the look</option></select></div>
+            <div class="it"><span class="lbl">Fixed block length</span><select data-ap="bars" data-num><option value="16">16 bars</option><option value="32">32 bars</option><option value="64">64 bars</option></select></div>
+            <div class="it"><span class="lbl">Fixed energy level</span><select data-ap="fixed_level" data-num><option value="1">1 Calm</option><option value="2">2 Groove</option><option value="3">3 Build</option><option value="4">4 Peak</option></select></div>
+          </div>
+        </div>
+        <div class="setcol">
+          <h3>Looks</h3>
+          <div class="setlist">
+            <div class="it"><span class="lbl">New look</span><select data-ap="rotate_every" data-num><option value="1">Every phrase</option><option value="2">Every 2nd phrase</option><option value="4">Every 4th phrase</option><option value="0">On level change</option></select></div>
+            <div class="it"><span class="lbl">Order</span><select data-ap="rotation"><option value="random">Random, no repeat</option><option value="order">In order</option></select></div>
+            <div class="it"><span class="lbl">Hold a look at least</span><select data-ap="hold_bars" data-num><option value="0">No minimum</option><option value="4">4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option><option value="32">32 bars</option></select></div>
+            <div class="it"><span class="lbl">Palette per track</span><input type="checkbox" class="sw" data-ap="palette_on"></div>
+          </div>
+        </div>
+        <div class="setcol">
+          <h3>Manual input wins</h3>
+          <div class="setlist">
+            <div class="it"><span class="lbl">Pause on manual input</span><i class="info" title="A mapped MIDI control, or a sequence changed in grandMA3 that is not an autopilot sequence.">i</i><input type="checkbox" class="sw" data-ap="pause_on_manual"></div>
+            <div class="it"><span class="lbl">Resume</span><select data-ap="resume"><option value="phrase">At the next phrase</option><option value="bars">After 8 bars untouched</option><option value="manual">Only by hand</option></select></div>
+            <div class="it"><span class="lbl">Ignore executors</span><i class="info" title="Executors that never pause the autopilot, e.g. speed masters on the controller. Comma separated.">i</i><input data-ap="ignore" placeholder="e.g. 201, 202"></div>
+            <div class="it"><span class="lbl">Re-lock after jump or loop</span><i class="info" title="On: follow a jump at once with the look-rotation fade. Off: hold until the next phrase starts.">i</i><input type="checkbox" class="sw" data-ap="relock"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="cardhead"><h2>Track overview</h2><span class="muted" id="ap-ov-info"></span><div class="right muted" id="ap-ov-pos"></div></div>
+      <canvas id="ap-ov"></canvas>
+      <div class="aplegend" id="ap-legend"></div>
+      <div class="setrow muted" data-apmode="phrase">
+        <label class="opt"><input type="checkbox" class="sw" data-ap="fill_pre_roll"> Fill-in starts the pre-roll</label>
+        <label class="opt">Pre-roll before a peak <select data-ap="pre_roll_bars" data-num><option value="0">Off</option><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option><option value="8">8 bars</option></select></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="cardhead">
+        <h2>Fade times</h2>
+        <span class="muted">Sent with every Goto, so the cue times in grandMA3 are not used. The pre-roll fades over its whole length.</span>
+        <div class="right"><span class="seg" id="ap-unit"><button data-v="s">Seconds</button><button data-v="b">Beats</button></span></div>
+      </div>
+      <div class="fds" id="ap-fades"></div>
+    </div>
+
+    <div class="card">
+      <div class="cardhead">
+        <h2>Looks in grandMA3</h2>
+        <span class="muted" id="ap-scan-info"></span>
+        <div class="right"><button id="ap-scan">Read again</button><button id="ap-new">New look…</button><button id="ap-new-pal">Create palette</button></div>
+      </div>
+      <p class="muted" style="margin-top:0">One sequence per look, named <b id="ap-prefix-show">AP …</b>: cue 1 Calm, 2 Groove, 3 Build, 4 Peak and an optional cue 3.5 as pre-roll into the peak. A missing cue uses the next lower one. Colour comes from the palette sequence (one cue per palette), so the looks carry no colour.</p>
+      <div class="seqs" id="ap-looks"></div>
+      <div class="setrow apset">
+        <label class="opt muted">Look prefix <input data-ap="prefix" style="width:120px"></label>
+        <label class="opt muted">Palette sequence <input data-ap="palette" style="width:160px"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="cardhead"><h2>Recent commands</h2></div>
+      <div class="aphist" id="ap-hist"></div>
+    </div>
+  </section>
 
   <section data-panel="ma3" class="stack">
     <div class="cols">
@@ -683,6 +835,8 @@ function render(st) {
   if (tab === "status") renderStatus(st, hs);
   if (tab === "live") renderLive(st, hs);
   if (tab === "ma3") { renderMa3(st); renderSetup(st); renderPlugin(st); }
+  renderAutopilotDot(st);
+  if (tab === "autopilot") renderAutopilot(st);
 
   const unk = Object.entries(c.osc_unknown);
   $("unknown").innerHTML = unk.length ? unk.map(([a, n]) => `<div><code>${esc(a)}</code> × ${n}</div>`).join("") : "None.";
@@ -1389,7 +1543,7 @@ $("maps").onclick = e => {
   if (b) post("/api/midi/mapping", { index: +b.dataset.del, delete: true });
 };
 // Tabs -------------------------------------------------------------------------------------------
-const TABS = ["status", "cdj", "mapping", "ma3", "log", "live"];
+const TABS = ["status", "cdj", "mapping", "ma3", "autopilot", "log", "live"];
 let tab = "status";
 // Each tab keeps its own scroll position, so a switch never lands in the middle of another page.
 const tabScroll = {};
@@ -1749,6 +1903,242 @@ function drawOverview(c, d, t, pos) {
   }
 }
 
+// Autopilot --------------------------------------------------------------------------------------
+const LEVELS = ["Calm", "Groove", "Build", "Peak"];
+const LEVEL_COLORS = ["#5b7fae", "#3ccf7a", "#f0b429", "#ef5350"];
+const lvl = l => l ? `<span class="lvl lv${l}">${l}</span>` : "";
+const MOODS = {
+  high: [["intro", "Intro"], ["up", "Up"], ["down", "Down"], ["chorus", "Chorus"], ["outro", "Outro"]],
+  mid: [["intro", "Intro"], ["verse", "Verse 1–6"], ["bridge", "Bridge"], ["chorus", "Chorus"], ["outro", "Outro"]],
+  low: [["intro", "Intro"], ["verse", "Verse 1/2"], ["bridge", "Bridge"], ["chorus", "Chorus"], ["outro", "Outro"]],
+};
+const LEVEL_DEFAULT = { intro: 1, outro: 1, verse: 2, down: 2, up: 3, bridge: 3, chorus: 4 };
+const apLevel = (rules, mood, kind) => Math.min(4, Math.max(1, (rules.levels[mood || "high"] || {})[kind] ?? LEVEL_DEFAULT[kind] ?? 2));
+const fmtNum = v => String(+(+v).toFixed(2));
+let apUnit = (() => { try { return localStorage.getItem("boothmate.apUnit") || "s"; } catch (e) { return "s"; } })();
+const AP_FADES = [["up", "Level up", "1 → 2, 2 → 3"], ["down", "Level down", "after a peak, into a break"], ["peak", "Into the peak", "0 = a hit on the downbeat"], ["rotate", "Look rotation", "same level; re-lock and resume"], ["track", "Track change", "new look and palette"]];
+const apSave = rules => post("/api/autopilot", rules);
+function apBpm(st) {
+  const ap = st.autopilot, src = ap.rules.player ?? st.cdj.master;
+  const d = src != null ? st.cdj.devices[src] : null;
+  return d && d.bpm > 0 ? d.bpm : 120;
+}
+
+function renderAutopilotDot(st) {
+  const v = st.autopilot.view.state;
+  $("dot-autopilot").className = "dot " + ({ running: "ok", paused: "warn", waiting: "warn" }[v] || "none");
+}
+
+function renderAutopilot(st) {
+  const ap = st.autopilot, r = ap.rules, v = ap.view;
+  const state = r.on ? (v.state || "waiting") : "off";
+  $("ap-hero").className = "ap-hero " + state;
+  $("ap-switch").textContent = { off: "OFF", running: "ON", paused: "PAUSED", waiting: "WAITING" }[state] || "ON";
+  const key = r.key ? `MIDI key: ${esc(deviceName(st, r.key.device))} ${esc(r.key.midi.type === "cc" ? "CC" : "Note")} ${r.key.midi.number} · <a data-ap-learn="clear">forget</a>`
+    : ap.learning ? `Press a button on the controller… · <a data-ap-learn="off">cancel</a>` : `<a data-ap-learn="on">Learn a MIDI key</a>`;
+  setHtml($("ap-key"), key);
+
+  const src = v.player != null ? `Player ${v.player}` : "–";
+  const where = v.source === "bars" ? `<small>Block</small><b>Block ${v.block ?? "–"}</b><span class="s">${v.bar ? `bar ${v.bar} / ${v.bars}` : ""}${v.note ? " · " + esc(v.note) : ""}</span>`
+    : v.source === "hold" ? `<small>Phrase</small><b>Holding</b><span class="s">${esc(v.note || "")}</span>`
+    : `<small>Phrase</small><b>${v.kind ? `<i class="k" style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${phraseColor(v.kind)};margin-right:6px"></i>` : ""}${esc(v.phrase || "–")}</b><span class="s">${[v.mood ? v.mood + " mood" : "", v.bar ? `bar ${v.bar} / ${v.bars}` : ""].filter(Boolean).join(" · ")}</span>`;
+  const look = ap.looks.find(l => l.seq === v.seq);
+  setHtml($("ap-now"), `
+    <div><small>Source</small><b>${src}</b><span class="s">${r.player == null ? "tempo master" : "fixed player"} · ${apBpm(st).toFixed(2)} BPM</span></div>
+    <div>${where}</div>
+    <div><small>Energy</small><b>${v.level ? lvl(v.level) + LEVELS[v.level - 1] : "–"}</b><span class="s">${v.pre_roll ? "pre-roll into the peak" : v.source === "bars" ? "fixed level" : v.kind ? "from " + esc(v.phrase) : ""}</span></div>
+    <div><small>Look · Palette</small><b>${esc(v.look ? v.look.replace(r.prefix, "") : "–")}</b><span class="s">${v.seq ? `Seq ${v.seq} cue ${fmtNum(v.cue)}` : ""}${v.palette ? ` · palette “${esc(v.palette)}”${ap.palette_lock != null ? " (kept)" : ""}` : ""}</span></div>`);
+  const next = v.next.map((n, i) => `<div class="ev${i === 0 && n.level === 4 && n.beats <= 16 ? " soon" : ""}">${lvl(n.level)}${esc(n.text)}<b>in ${n.beats} beat${n.beats === 1 ? "" : "s"}</b></div>`);
+  if (state === "paused") next.unshift(`<div class="ev pause"><span>${esc(v.pause || "Paused")}</span><button data-ap-resume>Resume</button></div>`);
+  else next.push(`<div class="ev"><span class="muted">Manual input</span><b>${ap.touch ? ago(ap.touch.at) : "none"}</b></div>`);
+  setHtml($("ap-next"), next.join(""));
+  const note = ap.error || (r.on && (state === "waiting" || v.source === "hold" || !ap.looks.length) ? v.note : "") || "";
+  $("ap-note").textContent = note;
+
+  // Settings: leave a field alone while it has the focus.
+  document.querySelectorAll("[data-ap]").forEach(el => {
+    if (el === document.activeElement) return;
+    const k = el.dataset.ap, val = r[k];
+    if (el.type === "checkbox") el.checked = !!val;
+    else if (k === "ignore") el.value = (val || []).join(", ");
+    else if (k === "player") {
+      const html = opt("", val ?? "", "Tempo master") + range(1, 6).map(n => opt(n, val ?? "", "Player " + n)).join("");
+      if (el._html !== html) { el._html = html; el.innerHTML = html; }
+    } else el.value = val ?? "";
+  });
+  document.querySelectorAll("#ap-mode button").forEach(b => b.classList.toggle("on", b.dataset.v === r.mode));
+  document.querySelectorAll("[data-apmode]").forEach(el => el.hidden = el.dataset.apmode !== r.mode);
+  $("ap-prefix-show").textContent = r.prefix + "…";
+
+  // Legend: levels, and the phrase map per mood (the mood of the track now is highlighted).
+  const lv = `<div><h3>Energy levels</h3><div class="lvrows">${LEVELS.map((n, i) => `<span>${lvl(i + 1)}${n}</span>`).join("")}</div></div>`;
+  const moods = r.mode === "bars" ? `<div style="grid-column: span 3"><h3>Fixed bars</h3><p class="muted" style="margin:0">Without phrases there is no energy curve: blocks of ${r.bars} bars from the first downbeat, at level ${r.fixed_level} (${LEVELS[r.fixed_level - 1]}). A new look starts with the block, as set under Looks.</p></div>`
+    : Object.entries(MOODS).map(([m, rows]) => `<div><h3 class="${v.mood === m ? "cur" : ""}">${m} mood${v.mood === m ? " · this track" : ""}</h3>${rows.map(([k, label]) =>
+      `<div class="pl"><i class="k" style="background:${phraseColor(k)}"></i><span class="n">${label}</span><select data-lv="${m}.${k}">${[1, 2, 3, 4].map(i => opt(i, apLevel(r, m, k), `${i} ${LEVELS[i - 1]}`)).join("")}</select></div>`).join("")}</div>`).join("");
+  setHtml($("ap-legend"), lv + moods);
+
+  // Fade sliders, shown in seconds or beats at the current tempo.
+  const bpm = apBpm(st);
+  document.querySelectorAll("#ap-unit button").forEach(b => b.classList.toggle("on", b.dataset.v === apUnit));
+  const shown = sec => apUnit === "b" ? `${fmtNum(sec * bpm / 60)} beats` : `${fmtNum(sec)} s`;
+  if (!$("ap-fades").contains(document.activeElement)) setHtml($("ap-fades"), AP_FADES.map(([k, name, sub]) =>
+    `<div class="fd"><label>${name}<small>${sub}</small></label><input type="range" min="0" max="${k === "track" ? 16 : 8}" step="0.1" value="${r.fade[k]}" data-fade="${k}"><output>${shown(r.fade[k])}</output></div>`).join(""));
+
+  // Look sequences.
+  const cueTile = (l, c, label) => {
+    const has = l.cues.includes(c), act = l.seq === v.seq && v.cue === c;
+    const lowerList = l.cues.filter(x => x <= c && x % 1 === 0);
+    const uses = c % 1 ? "not used" : lowerList.length ? `uses ${fmtNum(Math.max(...lowerList))}` : l.cues.length ? `uses ${fmtNum(Math.min(...l.cues.filter(x => x % 1 === 0)))}` : "";
+    return `<div class="cuet ${has ? "" : "miss"} ${act ? "act" : ""}"><b>${fmtNum(c)} ${label}</b><span>${has ? (act ? "running" : "&nbsp;") : "missing → " + uses}</span><i style="background:${has ? (c % 1 ? "#f0b42966" : LEVEL_COLORS[c - 1]) : "transparent"}"></i></div>`;
+  };
+  const rows = ap.looks.map(l => `<div class="seqr ${l.seq === v.seq ? "act" : ""}"><div class="sh"><b>${esc(l.name)}</b><span>Sequence ${l.seq}${l.seq === v.seq ? " · running" : ""}</span></div>
+    <div class="cues">${[[1, "Calm"], [2, "Groove"], [3, "Build"], [3.5, "Pre-roll"], [4, "Peak"]].map(([c, n]) => cueTile(l, c, n)).join("")}</div></div>`);
+  const p = ap.palette;
+  rows.push(p ? `<div class="seqr"><div class="sh"><b>${esc(p.name)}</b><span>Sequence ${p.seq} · palette${r.palette_on ? "" : " (off)"}</span></div>
+    <div class="pal">${(p.cues || []).map((c, i) => `<button class="palc ${ap.palette_lock === c ? "lock" : v.palette && (p.names[i] || "") === v.palette ? "act" : ""}" data-palcue="${c}" title="${ap.palette_lock === c ? "Click to change the palette again on each track" : "Call this palette now and keep it over track changes"}" ${ap.supported && st.connections.plugin_connected ? "" : "disabled"}>${fmtNum(c)} ${esc(p.names[i] || "")}</button>`).join("") || `<span class="muted">No cues yet.</span>`}${ap.palette_lock != null ? `<button class="palc auto" data-palcue="">Per track again</button>` : ""}<span class="muted" style="flex-basis:100%;font-size:12px">Click a palette, or call its cue in grandMA3, to keep it over track changes. Switch the palette sequence off in grandMA3 to change it per track again.</span></div></div>`
+    : `<div class="seqr"><div class="sh"><b class="muted">${esc(r.palette)}</b><span>no palette sequence</span></div><span class="muted">Optional: one cue per colour palette, called on every track change.</span></div>`);
+  setHtml($("ap-looks"), (ap.looks.length ? "" : `<p class="hint" style="margin:0">No look sequences yet. Name sequences “${esc(r.prefix)}…” in grandMA3, or create one with New look.</p>`) + rows.join(""));
+  $("ap-scan-info").textContent = !st.connections.plugin_connected ? "The grandMA3 plugin is not connected." : !ap.supported ? "Needs plugin 0.7.1: update it in the grandMA3 tab." : ap.scanned ? `${plural(ap.looks.length, "look")}, read ${ago(ap.scanned)}` : "";
+  $("ap-new-pal").hidden = !!p;
+  for (const id of ["ap-scan", "ap-new", "ap-new-pal"]) $(id).disabled = !ap.supported || !st.connections.plugin_connected;
+
+  setHtml($("ap-hist"), ap.history.slice().reverse().map(([t, text]) => `<div><time>${new Date(t).toLocaleTimeString()}</time>${esc(text)}</div>`).join("") || `<span class="muted">Nothing sent yet.</span>`);
+  $("ap-ov-info").textContent = v.track || "";
+}
+
+const apRules = () => last && structuredClone(last.autopilot.rules);
+$("ap-switch").onclick = () => post("/api/autopilot/switch", { to: "toggle" });
+$("ap-mode").onclick = e => { const b = e.target.closest("button"), r = apRules(); if (b && r) { r.mode = b.dataset.v; apSave(r); } };
+$("ap-unit").onclick = e => { const b = e.target.closest("button"); if (!b) return; apUnit = b.dataset.v; try { localStorage.setItem("boothmate.apUnit", apUnit); } catch (x) {} $("ap-fades")._html = null; if (last) renderAutopilot(last); };
+document.querySelector('[data-panel="autopilot"]').addEventListener("change", e => {
+  const el = e.target, r = apRules();
+  if (!r) return;
+  if (el.dataset.ap) {
+    const k = el.dataset.ap;
+    if (el.type === "checkbox") r[k] = el.checked;
+    else if (k === "player") { if (el.value === "") delete r.player; else r.player = +el.value; }
+    else if (k === "ignore") r.ignore = el.value.split(/[\s,;]+/).map(Number).filter(n => n > 0);
+    else if ("num" in el.dataset) r[k] = +el.value;
+    else r[k] = el.value;
+  } else if (el.dataset.lv) {
+    const [m, k] = el.dataset.lv.split(".");
+    r.levels[m] = { ...r.levels[m], [k]: +el.value };
+  } else if (el.dataset.fade) {
+    r.fade[el.dataset.fade] = +el.value;
+  } else return;
+  apSave(r);
+});
+$("ap-fades").addEventListener("input", e => {
+  const el = e.target;
+  if (!el.dataset.fade || !last) return;
+  const sec = +el.value, bpm = apBpm(last);
+  el.nextElementSibling.textContent = apUnit === "b" ? `${fmtNum(sec * bpm / 60)} beats` : `${fmtNum(sec)} s`;
+});
+document.querySelector('[data-panel="autopilot"]').addEventListener("click", e => {
+  const a = e.target.closest("[data-ap-learn]");
+  if (a) { const m = a.dataset.apLearn; post("/api/autopilot/learn", { on: m === "on", clear: m === "clear" }); return; }
+  if (e.target.closest("[data-ap-resume]")) post("/api/autopilot/switch", { to: "resume" });
+});
+$("ap-scan").onclick = () => post("/api/autopilot/scan", {});
+$("ap-new").onclick = async () => {
+  const name = await ask(`Name of the new look (the sequence is called “${last.autopilot.rules.prefix}<name>”). grandMA3 creates it on the next free number from 101 with empty cues 1 Calm, 2 Groove, 3 Build, 3.5 Pre-roll and 4 Peak. The programmer must be empty.`, { input: "" });
+  if (name && name.trim()) post("/api/autopilot/create", { name: name.trim() });
+};
+$("ap-looks").addEventListener("click", e => {
+  const b = e.target.closest("[data-palcue]");
+  if (!b || b.disabled) return;
+  const c = b.dataset.palcue === "" ? null : Number(b.dataset.palcue);
+  post("/api/autopilot/palette", { cue: c === last.autopilot.palette_lock ? null : c });
+});
+$("ap-new-pal").onclick = async () => {
+  if (await ask(`Create the palette sequence “${last.autopilot.rules.palette}” with three empty cues? Store your colour presets into them (one cue per palette). The programmer must be empty.`)) post("/api/autopilot/create", { name: "", palette: true });
+};
+
+// The overview: energy lanes over the track's waveform, with the phrases below.
+function drawAutopilot() {
+  const c = $("ap-ov");
+  if (!last || !c.offsetParent) return;
+  const st = last, ap = st.autopilot, r = ap.rules;
+  const srcNo = r.player ?? st.cdj.master, d = srcNo != null ? st.cdj.devices[srcNo] : null;
+  const [g, W, H] = fit(c);
+  const L = 84, R = W - 10, T = 14, band = 22, B = H - 34, wf = B - band - 8;
+  const ly = l => T + (wf - T) * (1 - (l - 0.5) / 4);
+  for (let l = 1; l <= 4; l++) {
+    const y0 = ly(l + .5), y1 = ly(l - .5);
+    g.fillStyle = l % 2 ? "#0f1216" : "#0b0d10"; g.fillRect(L, y0, R - L, y1 - y0);
+    g.fillStyle = LEVEL_COLORS[l - 1]; g.fillRect(8, (y0 + y1) / 2 - 10, 22, 20);
+    g.fillStyle = "#0e1014"; g.font = "700 12px system-ui"; g.textAlign = "center"; g.fillText(l, 19, (y0 + y1) / 2 + 4);
+    g.fillStyle = "#8a93a0"; g.textAlign = "left"; g.font = "12px system-ui"; g.fillText(LEVELS[l - 1], 36, (y0 + y1) / 2 + 4);
+  }
+  const t = d ? trackData(d) : null;
+  const len = t && t.detail ? t.detail.columns / 0.15 : t && t.duration_s ? t.duration_s * 1000 : d ? trackLen(d) : null;
+  const msg = text => { g.fillStyle = "#8a93a0"; g.font = "13px system-ui"; g.textAlign = "center"; g.fillText(text, (L + R) / 2, (T + wf) / 2); };
+  if (!d) return msg("No player to follow.");
+  if (!len) return msg(d.meta && d.meta.state === "loading" ? "Loading track data…" : "No track data");
+  const x = ms => L + (R - L) * Math.min(1, Math.max(0, ms / len));
+  const h = heads[d.number], pos = h ? headMs(h, performance.now()) : null;
+  const beatMs = n => t && t.grid ? t.grid.ms[Math.min(t.grid.ms.length - 1, Math.max(0, n - 1))] : null;
+  // Waveform, neutral, so the levels stand out.
+  const w = t && t.preview, mid = (T + wf) / 2;
+  if (w) for (let px = L; px < R; px += 2) {
+    const i = Math.min(w.columns - 1, Math.floor((px - L) / (R - L) * w.columns));
+    const hh = col(w, i)[0] * (wf - T) / 2 * 0.95;
+    g.fillStyle = pos != null && (px - L) / (R - L) * len < pos ? "#3d4a5e" : "#56657d";
+    g.fillRect(px, mid - hh, 1.4, hh * 2);
+  }
+  const phrases = r.mode === "phrase" && t && t.grid && t.phrases.length ? t.phrases : null;
+  if (phrases) {
+    const levelOf = p => apLevel(r, t.mood, p.kind);
+    // Pre-roll windows before a peak.
+    phrases.forEach((p, i) => {
+      const prev = phrases[i - 1];
+      if (!prev || levelOf(p) !== 4 || levelOf(prev) >= 4 || !r.pre_roll_bars) return;
+      let start = p.beat - r.pre_roll_bars * 4;
+      if (r.fill_pre_roll && prev.fill != null && prev.fill <= prev.end) start = Math.min(start, prev.fill);
+      const a = beatMs(Math.max(1, start)), b = beatMs(p.beat);
+      if (a == null || b == null) return;
+      g.fillStyle = "rgba(240,180,41,.16)"; g.fillRect(x(a), T, x(b) - x(a), wf - T);
+    });
+    // Energy steps.
+    phrases.forEach((p, i) => {
+      const a = beatMs(p.beat), b = i + 1 < phrases.length ? beatMs(p.end) : Math.min(len, beatMs(p.end) ?? len);
+      if (a == null) return;
+      const l = levelOf(p), y = ly(l);
+      const next = phrases[i + 1];
+      g.strokeStyle = LEVEL_COLORS[l - 1]; g.lineWidth = 3; g.beginPath(); g.moveTo(x(a), y); g.lineTo(x(b ?? len), y); g.stroke();
+      if (next) { g.strokeStyle = "rgba(230,232,235,.5)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x(b), y); g.lineTo(x(b), ly(levelOf(next))); g.stroke(); }
+      g.fillStyle = phraseColor(p.kind); g.globalAlpha = .9; g.fillRect(x(a), wf + 8, Math.max(1, x(b ?? len) - x(a) - 2), band); g.globalAlpha = 1;
+      g.save(); g.beginPath(); g.rect(x(a), wf + 8, x(b ?? len) - x(a) - 4, band); g.clip();
+      g.fillStyle = "#0e1014"; g.font = "600 12px system-ui"; g.textAlign = "left"; g.fillText(p.label, x(a) + 5, wf + 23); g.restore();
+      if (p.fill != null && p.fill <= p.end) { const f = beatMs(p.fill); if (f != null) { g.fillStyle = "#fff"; g.beginPath(); g.moveTo(x(f), wf + 8); g.lineTo(x(b ?? len) - 2, wf + 8); g.lineTo(x(b ?? len) - 2, wf + 14); g.fill(); } }
+    });
+  } else if (r.mode === "bars" || (t && !(t.phrases || []).length && r.no_analysis === "bars")) {
+    // Blocks of bars from the first downbeat.
+    const y = ly(r.fixed_level);
+    g.strokeStyle = LEVEL_COLORS[r.fixed_level - 1]; g.lineWidth = 3; g.beginPath(); g.moveTo(L, y); g.lineTo(R, y); g.stroke();
+    if (t && t.grid) {
+      const first = t.grid.bar.indexOf(1) + 1, step = r.bars * 4;
+      for (let b = Math.max(1, first), k = 0; b <= t.grid.ms.length; b += step, k++) {
+        const a = beatMs(b), e = beatMs(Math.min(t.grid.ms.length, b + step)) ?? len;
+        g.fillStyle = k % 2 ? "#2f3846" : "#3a4351"; g.fillRect(x(a), wf + 8, Math.max(1, x(e) - x(a) - 2), band);
+        g.fillStyle = "#c3c9d0"; g.font = "600 12px system-ui"; g.textAlign = "left"; g.fillText(`Block ${k + 1}`, x(a) + 6, wf + 23);
+      }
+    }
+  } else {
+    msg(r.no_analysis === "hold" ? "No phrase analysis: the look is held." : "");
+  }
+  // Time ruler.
+  g.fillStyle = "#8a93a0"; g.font = "11px system-ui"; g.textAlign = "center";
+  const stepS = len > 600000 ? 60 : 30;
+  for (let s = 0; s * 1000 <= len; s += stepS) { g.fillRect(x(s * 1000), H - 22, 1, 5); g.fillText(mmss(s * 1000), x(s * 1000), H - 6); }
+  if (pos != null) {
+    g.fillStyle = "#fff"; g.fillRect(Math.round(x(pos)) - 1, T - 6, 3, B - T + 14);
+    const v = ap.view;
+    if (v.look && r.on) { g.font = "600 12px system-ui"; g.textAlign = x(pos) > R - 160 ? "right" : "left"; g.fillStyle = "#e6e8eb"; g.fillText("▸ " + v.look.replace(r.prefix, "") + (v.cue != null ? ` · cue ${fmtNum(v.cue)}` : ""), x(pos) + (g.textAlign === "left" ? 8 : -8), T + 12); }
+    $("ap-ov-pos").textContent = `Player ${d.number} · ${mmss(pos)} / ${mmss(len)}`;
+  }
+}
+
 // One set of canvases per player, size and tab, so a hidden tab never takes them from the shown one.
 function mountTl(el) {
   const size = el.dataset.size, panel = el.closest("[data-panel]");
@@ -1768,6 +2158,7 @@ function drawTimelines() {
     if (det) drawDetail(det, d, t, pos, el.dataset.size === "big");
     drawOverview(over, d, t, pos);
   });
+  if (tab === "autopilot") drawAutopilot();
   requestAnimationFrame(drawTimelines);
 }
 requestAnimationFrame(drawTimelines);
