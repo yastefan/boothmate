@@ -72,7 +72,7 @@ pub fn request(app: &App) -> Result<String, String> {
     let running = c.plugin_version.clone().unwrap_or_default();
     if !st.plugin_update.supported {
         return Err(format!(
-            "Plugin {running} cannot update itself (needs {UPDATE_PLUGIN}): copy the new plugin and import it once by hand."
+            "Plugin {running} cannot update itself (needs {UPDATE_PLUGIN}): install the new plugin by hand once (grandMA3 tab, Plugin card)."
         ));
     }
     if version_at_least(&running, &version) {

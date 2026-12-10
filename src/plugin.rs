@@ -63,7 +63,7 @@ pub fn request_setup(app: &App, apply: bool) -> Result<(), String> {
     }
     if !st.ma3_setup.supported {
         return Err(format!(
-            "Needs plugin {} or later: copy the new plugin in the grandMA3 tab and import it again.",
+            "Needs plugin {} or later: update it in the grandMA3 tab (Plugin card).",
             crate::setup::SETUP_PLUGIN
         ));
     }
