@@ -53,7 +53,7 @@ Boothmate on another machine than grandMA3: point the OSC lines at that machine,
 
 ```
 Boothmate/
-  Boothmate.app, boothmate-win.exe
+  Boothmate.app, boothmate-win.exe, boothmate (Linux)
   boothmate.toml        settings, created on first start
   midi.toml             MIDI mappings
   presets/              MIDI mapping presets
@@ -63,6 +63,19 @@ Boothmate/
   lua/                  grandMA3 plugin
   logs/                 log of the last two runs, DJ Link recordings
 ```
+
+## Linux and Raspberry Pi
+
+Boothmate runs on Linux without a window: open the web UI from a laptop or tablet. Releases have `Boothmate-linux-arm64.tar.gz` for a Raspberry Pi 3, 4 or 5 with the 64-bit Raspberry Pi OS (12 or later), and `Boothmate-linux-x86_64.tar.gz` for a PC. Both need glibc 2.35 or later (Debian 12, Ubuntu 22.04).
+
+```sh
+curl -LO https://github.com/yastefan/boothmate/releases/latest/download/Boothmate-linux-arm64.tar.gz
+tar xzf Boothmate-linux-arm64.tar.gz && cd Boothmate
+./boothmate --no-window          # try it; Ctrl+C stops it
+./install-service.sh             # start at boot (systemd); ./install-service.sh remove undoes it
+```
+
+grandMA3 runs on another computer then. Set up the network part as described in Notes above (Boothmate on another machine than grandMA3), and set `web.listen = "0.0.0.0:8088"` to reach the web UI from other devices. MIDI controllers work over USB (ALSA); the service adds the user to the `audio` group. For DJ Link, connect the Pi's Ethernet port to the DJ Link switch.
 
 ## Trying a branch (macOS)
 
