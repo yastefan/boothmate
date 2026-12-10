@@ -45,7 +45,10 @@ pub fn urls(listen: &str) -> (Vec<String>, bool) {
 
 pub fn router(app: Arc<App>) -> Router {
     Router::new()
-        .route("/", get(|| async { Html(INDEX) }))
+        .route(
+            "/",
+            get(|| async { Html(INDEX.replace("{{version}}", env!("CARGO_PKG_VERSION"))) }),
+        )
         .route("/api/state", get(state))
         .route("/api/events", get(events))
         .route("/api/resync", post(resync))
