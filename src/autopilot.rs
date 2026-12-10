@@ -31,7 +31,7 @@ use std::sync::Arc;
 /// Cue number of the pre-roll in a look sequence.
 pub const PRE_ROLL_CUE: f32 = 3.5;
 /// The plugin version with the autopilot messages.
-pub const PLUGIN: &str = "0.7.0";
+pub const PLUGIN: &str = "0.7.1";
 /// A beat further away than this from the last one is a jump (status packets come about five
 /// times a second, so even at 200 BPM the beat moves by one or two between them).
 const JUMP_BEATS: u32 = 8;

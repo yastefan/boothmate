@@ -1993,7 +1993,7 @@ function renderAutopilot(st) {
     <div class="pal">${(p.cues || []).map((c, i) => `<span class="palc ${v.palette && (p.names[i] || "") === v.palette ? "act" : ""}">${fmtNum(c)} ${esc(p.names[i] || "")}</span>`).join("") || `<span class="muted">No cues yet.</span>`}</div></div>`
     : `<div class="seqr"><div class="sh"><b class="muted">${esc(r.palette)}</b><span>no palette sequence</span></div><span class="muted">Optional: one cue per colour palette, called on every track change.</span></div>`);
   setHtml($("ap-looks"), (ap.looks.length ? "" : `<p class="hint" style="margin:0">No look sequences yet. Name sequences “${esc(r.prefix)}…” in grandMA3, or create one with New look.</p>`) + rows.join(""));
-  $("ap-scan-info").textContent = !st.connections.plugin_connected ? "The grandMA3 plugin is not connected." : !ap.supported ? "Needs plugin 0.7.0: update it in the grandMA3 tab." : ap.scanned ? `${plural(ap.looks.length, "look")}, read ${ago(ap.scanned)}` : "";
+  $("ap-scan-info").textContent = !st.connections.plugin_connected ? "The grandMA3 plugin is not connected." : !ap.supported ? "Needs plugin 0.7.1: update it in the grandMA3 tab." : ap.scanned ? `${plural(ap.looks.length, "look")}, read ${ago(ap.scanned)}` : "";
   $("ap-new-pal").hidden = !!p;
   for (const id of ["ap-scan", "ap-new", "ap-new-pal"]) $(id).disabled = !ap.supported || !st.connections.plugin_connected;
 

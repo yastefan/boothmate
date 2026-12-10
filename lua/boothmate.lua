@@ -57,7 +57,7 @@ local myHandle    = select(4, ...)
 local socket = require("socket")
 local json   = require("json")
 
-local VERSION = "0.7.0"
+local VERSION = "0.7.1"
 local DEFAULT_PORT = 9002
 local SNAPSHOT_MIN_INTERVAL = 0.1 -- seconds between page snapshots
 local EXEC_ROWS = { 1, 2, 3, 4 }   -- executor numbers <row>01 .. <row>99
@@ -977,7 +977,11 @@ local function apCreate(msg)
     Cmd(string.format('Store Sequence %d Cue %s "%s" /NoConfirmation', n, fmtNum(c[1]), c[2]))
     if c[3] then
       local ok, a = pcall(apAppearance, c)
-      if ok and a then Cmd(string.format("Assign Appearance %d At Sequence %d Cue %s", a, n, fmtNum(c[1]))) end
+      if ok and a then
+        Cmd(string.format("Assign Appearance %d At Sequence %d Cue %s", a, n, fmtNum(c[1])))
+      else
+        log("autopilot: no appearance for cue %s: %s", fmtNum(c[1]), tostring(a))
+      end
     end
   end
   Cmd(string.format('Label Sequence %d "%s"', n, name))

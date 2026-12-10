@@ -42,7 +42,7 @@ pub enum Event {
         #[serde(default)]
         msg: Option<String>,
     },
-    /// Look and palette sequences for the autopilot (plugin 0.7.0+).
+    /// Look and palette sequences for the autopilot (plugin 0.7.1+).
     #[serde(rename = "ap_scan")]
     ApScan(crate::autopilot::Scan),
     /// A look sequence was created (or not).
