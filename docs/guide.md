@@ -49,7 +49,9 @@ Start at login runs this copy of Boothmate, with its data folder, in the backgro
 
 On macOS, Boothmate is not signed with an Apple developer ID, so macOS blocks the first start. Allow it once: right-click `Boothmate.app` > Open (on macOS 15 and later: try to open it, then System Settings > Privacy & Security > Open Anyway). Or, before the first start, remove the download flag from the whole folder: `xattr -dr com.apple.quarantine Boothmate`. The data folder is the folder that holds `Boothmate.app`; for command line options run `Boothmate.app/Contents/MacOS/boothmate-mac`.
 
-Boothmate on another machine than grandMA3: point the OSC lines at that machine, set `osc.send` to the console IP and port, set `osc.listen = "0.0.0.0:9001"` and `plugin.host` (the console IP) and `plugin.token` in `boothmate.toml`, and start the plugin with `Plugin "boothmate" "bind=0.0.0.0 token=<same token>"`.
+Boothmate on another machine than grandMA3 (for example a Raspberry Pi): in the **grandMA3** tab, **Network** card, pick **Another computer**, enter the console's IP and save. Boothmate then listens for OSC on the network, sends to the console, and uses the access token for the plugin. Start the plugin once with the command the card shows (`Plugin "boothmate" "bind=0.0.0.0 token=..."`), then press **Set up in grandMA3**: it points the OSC lines at Boothmate's address and puts that command into the autostart macro.
+
+**From the network** in the same card opens the web UI to tablets and laptops. Other devices ask for the access token once (or open `http://<address>:8088/?token=<token>`); this computer never does. The settings are saved in `boothmate.toml` (`web.listen`, `web.token`, `plugin.host`, `plugin.token`, `osc.listen`, `osc.send`) and apply after a restart; on Linux without a window the card restarts Boothmate itself.
 
 ```
 Boothmate/
@@ -75,7 +77,7 @@ tar xzf Boothmate-linux-arm64.tar.gz && cd Boothmate
 ./install-service.sh             # start at boot (systemd); ./install-service.sh remove undoes it
 ```
 
-grandMA3 runs on another computer then. Set up the network part as described in Notes above (Boothmate on another machine than grandMA3), and set `web.listen = "0.0.0.0:8088"` to reach the web UI from other devices. MIDI controllers work over USB (ALSA); the service adds the user to the `audio` group. For DJ Link, connect the Pi's Ethernet port to the DJ Link switch.
+On Linux the web UI is reachable from the network from the first start: open `http://<pi address>:8088/` on a laptop or tablet and enter the access token. Boothmate prints both when it starts (`journalctl -u boothmate` for the service), and the token is in `boothmate.toml` (`web.token`). grandMA3 runs on another computer then: set it up in the **Network** card (see Notes above). MIDI controllers work over USB (ALSA); the service adds the user to the `audio` group. For DJ Link, connect the Pi's Ethernet port to the DJ Link switch.
 
 ## Trying a branch (macOS)
 

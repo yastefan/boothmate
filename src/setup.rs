@@ -271,10 +271,16 @@ fn split_addr(a: &str) -> Option<(String, u32)> {
     Some((host.to_string(), port.parse().ok()?))
 }
 
-pub fn needs(cfg: &crate::config::Config, timecode_on: bool) -> Needs {
+/// `self_ip`: Boothmate's address as grandMA3 sees it, when grandMA3 runs on another computer.
+pub fn needs(cfg: &crate::config::Config, timecode_on: bool, self_ip: Option<&str>) -> Needs {
     let osc_out = split_addr(&cfg.osc.listen).map(|(host, port)| {
-        // On 0.0.0.0 Boothmate listens everywhere; the console's own address is unknown here.
-        let dest = (host != "0.0.0.0").then_some(host);
+        // On 0.0.0.0 Boothmate listens everywhere: grandMA3 sends to the address it reaches
+        // Boothmate on, if known (plugin connection from another computer).
+        let dest = if host == "0.0.0.0" {
+            self_ip.map(str::to_string)
+        } else {
+            Some(host)
+        };
         (port, dest)
     });
     Needs {
@@ -462,7 +468,9 @@ pub fn apply_op(n: &Needs) -> serde_json::Value {
         osc.push(serde_json::json!({ "port": port, "dest": dest, "send": true, "name": "Boothmate in", "prefix": n.prefix }));
     }
     if let Some(port) = n.osc_in {
-        osc.push(serde_json::json!({ "port": port, "dest": "127.0.0.1", "receive": true, "name": "Boothmate out", "prefix": n.prefix }));
+        // Boothmate's address also on the receiving line (grandMA3 on another computer).
+        let dest = n.osc_out.as_ref().and_then(|(_, d)| d.as_deref()).unwrap_or("127.0.0.1");
+        osc.push(serde_json::json!({ "port": port, "dest": dest, "receive": true, "name": "Boothmate out", "prefix": n.prefix }));
     }
     let mut op = serde_json::json!({ "op": "setup_apply", "osc": osc });
     if let Some(stream) = n.timecode_stream {
@@ -573,8 +581,10 @@ mod setup_tests {
     fn needs_from_config() {
         let cfg: crate::config::Config =
             toml::from_str("[osc]\nlisten = \"0.0.0.0:9001\"").unwrap();
-        let n = needs(&cfg, false);
+        let n = needs(&cfg, false, None);
         assert_eq!(n.osc_out, Some((9001, None)));
+        let n = needs(&cfg, false, Some("192.168.1.50"));
+        assert_eq!(n.osc_out, Some((9001, Some("192.168.1.50".into()))));
         assert_eq!(n.osc_in, Some(8000));
         assert_eq!(n.timecode_stream, None);
         assert!(apply_op(&n).get("artnet_tc").is_none());

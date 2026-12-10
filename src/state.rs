@@ -96,6 +96,11 @@ pub struct Connections {
     pub web_urls: Vec<String>,
     /// The web UI only listens on this computer (`web.listen` is a loopback address).
     pub web_local_only: bool,
+    /// Other devices need the access token (`web.token`).
+    pub web_token: bool,
+    /// Boothmate's own address as grandMA3 sees it (local end of the plugin connection), when
+    /// grandMA3 runs on another computer. The "Boothmate in" OSC line points here.
+    pub self_ip: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
