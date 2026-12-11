@@ -30,6 +30,9 @@ pub struct PresetInfo {
     pub name: String,
     pub device: String,
     pub count: usize,
+    /// The executors the preset maps to, sorted, each once (the first is where loading starts
+    /// by default).
+    pub execs: Vec<u32>,
     /// Shipped with Boothmate (file `builtin/<name>.toml`), read-only.
     pub builtin: bool,
 }
@@ -39,8 +42,8 @@ pub const BUILTIN: &str = "builtin/";
 
 /// Presets shipped with Boothmate: file name and text.
 const BUILTINS: &[(&str, &str)] = &[(
-    "midicraft-mix-wing-1.toml",
-    include_str!("../../presets/midicraft-mix-wing-1.toml"),
+    "midicraft-mix.toml",
+    include_str!("../../presets/midicraft-mix.toml"),
 )];
 
 fn builtin(file: &str) -> Option<&'static str> {
@@ -98,6 +101,12 @@ pub fn list(data: &Path) -> Vec<PresetInfo> {
                 name: p.name,
                 device: p.device,
                 count: p.mapping.len(),
+                execs: {
+                    let mut e: Vec<u32> = p.mapping.iter().map(|m| m.exec).collect();
+                    e.sort_unstable();
+                    e.dedup();
+                    e
+                },
             })
         })
         .collect();
@@ -192,20 +201,32 @@ pub fn delete(data: &Path, file: &str) -> Result<(), String> {
 }
 
 /// Puts the preset's mappings onto `device`. `replace` removes the device's other mappings
-/// first; otherwise a preset mapping replaces only a mapping of the same control.
+/// first; otherwise a preset mapping replaces only a mapping of the same control. `start` moves
+/// the preset's mappings so its lowest executor lands there (the preset file stays as it is).
 /// Returns how many mappings were loaded.
-pub fn apply(preset: &PresetFile, device: &str, replace: bool, all: &mut Vec<Mapping>) -> usize {
+pub fn apply(
+    preset: &PresetFile,
+    device: &str,
+    replace: bool,
+    start: Option<u32>,
+    all: &mut Vec<Mapping>,
+) -> Result<usize, String> {
+    let mut mapping = preset.mapping.clone();
+    if let Some(s) = start {
+        super::mapping::move_to(mapping.iter_mut(), s)?;
+    }
     if replace {
         all.retain(|m| m.device != device);
     }
-    for m in &preset.mapping {
+    let n = mapping.len();
+    for m in mapping {
         all.retain(|x| !(x.device == device && x.control == m.control));
         all.push(Mapping {
             device: device.into(),
-            ..m.clone()
+            ..m
         });
     }
-    preset.mapping.len()
+    Ok(n)
 }
 
 #[cfg(test)]
@@ -223,7 +244,16 @@ mod tests {
             assert!(shown.iter().any(|i| i.file == file && i.builtin));
             assert!(delete(&data, &file).is_err());
         }
-        let mw = read(&data, "builtin/midicraft-mix-wing-1.toml").unwrap();
+        let mw = read(&data, "builtin/midicraft-mix.toml").unwrap();
+        assert_eq!(mw.name, "Midicraft Mix");
+        assert_eq!(
+            shown
+                .iter()
+                .find(|i| i.name == "Midicraft Mix")
+                .unwrap()
+                .execs[..6],
+            [101, 102, 103, 104, 105, 201]
+        );
         assert!(!mw.colors.is_empty());
         assert!(mw
             .colors
@@ -231,15 +261,9 @@ mod tests {
             .any(|c| c.color == crate::midi::mapping::NO_COLOR));
         assert_eq!(mw.keys.as_ref().and_then(|k| k.led), Some(31));
         // Import: a free name next to an existing one.
-        let t = text(&data, "builtin/midicraft-mix-wing-1.toml").unwrap();
-        assert_eq!(
-            import(&data, "x.toml", &t).unwrap(),
-            "midicraft-mix-wing-1.toml"
-        );
-        assert_eq!(
-            import(&data, "x.toml", &t).unwrap(),
-            "midicraft-mix-wing-1-2.toml"
-        );
+        let t = text(&data, "builtin/midicraft-mix.toml").unwrap();
+        assert_eq!(import(&data, "x.toml", &t).unwrap(), "midicraft-mix.toml");
+        assert_eq!(import(&data, "x.toml", &t).unwrap(), "midicraft-mix-2.toml");
         assert!(import(&data, "x.toml", "nonsense = [").is_err());
         assert_eq!(list(&data).len(), BUILTINS.len() + 2);
         let _ = std::fs::remove_dir_all(&data);
@@ -301,12 +325,20 @@ mod tests {
 
         // Onto another controller, keeping its other mappings.
         let mut mine = vec![m("twister", "Pad 1", 401), m("twister", "Pad 9", 409)];
-        assert_eq!(apply(&p, "twister", false, &mut mine), 2);
+        assert_eq!(apply(&p, "twister", false, None, &mut mine), Ok(2));
         assert_eq!(mine.len(), 3);
         assert!(mine.iter().any(|x| x.control == "Pad 9"));
         assert!(mine.iter().any(|x| x.control == "Pad 1" && x.exec == 101));
         // Replace drops the rest.
-        assert_eq!(apply(&p, "twister", true, &mut mine), 2);
+        assert_eq!(apply(&p, "twister", true, None, &mut mine), Ok(2));
+        assert_eq!(mine.len(), 2);
+        // Another start executor: the distances stay, the preset itself does not change.
+        assert_eq!(apply(&p, "twister", true, Some(301), &mut mine), Ok(2));
+        let mut execs: Vec<u32> = mine.iter().map(|x| x.exec).collect();
+        execs.sort();
+        assert_eq!(execs, [301, 302]);
+        assert_eq!(p.mapping[0].exec, 101);
+        assert!(apply(&p, "twister", true, Some(0), &mut mine).is_err());
         assert_eq!(mine.len(), 2);
 
         delete(&data, &file).unwrap();

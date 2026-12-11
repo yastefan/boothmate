@@ -263,6 +263,8 @@ struct MappingReq {
     mode: Option<mapping::ButtonMode>,
     /// Replaces the feedback address (empty object = the input address).
     feedback: Option<mapping::FeedbackAddr>,
+    /// Moves the mappings like Move in grandMA3: the lowest executor lands here.
+    move_to: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -327,12 +329,26 @@ async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl 
     indices.sort_unstable();
     indices.dedup();
     let mut found = false;
+    let mut err = None;
     app.update(|st| {
         let n = st.midi.mappings.len();
         if indices.is_empty() || indices.iter().any(|i| *i >= n) {
             return;
         }
         found = true;
+        if let Some(start) = r.move_to {
+            let picked = st
+                .midi
+                .mappings
+                .iter_mut()
+                .enumerate()
+                .filter(|(i, _)| indices.binary_search(i).is_ok())
+                .map(|(_, m)| m);
+            if let Err(e) = mapping::move_to(picked, start) {
+                err = Some(e);
+                return;
+            }
+        }
         if r.delete {
             for i in indices.iter().rev() {
                 st.midi.mappings.remove(*i);
@@ -350,10 +366,12 @@ async fn edit_mapping(Ax(app): Ax<Arc<App>>, Json(r): Json<MappingReq>) -> impl 
         });
         st.midi.rev += 1;
     });
-    if found {
-        (StatusCode::OK, "ok")
+    if let Some(e) = err {
+        (StatusCode::BAD_REQUEST, e)
+    } else if found {
+        (StatusCode::OK, "ok".to_string())
     } else {
-        (StatusCode::NOT_FOUND, "no such mapping")
+        (StatusCode::NOT_FOUND, "no such mapping".to_string())
     }
 }
 
@@ -439,6 +457,9 @@ struct PresetReq {
     device: String,
     #[serde(default)]
     replace: bool,
+    /// Load: move the preset so its lowest executor lands here.
+    #[serde(default)]
+    start: Option<u32>,
 }
 
 /// Saves the mappings of one controller as a preset in presets/.
@@ -467,9 +488,18 @@ async fn load_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl In
         Ok(p) => p,
         Err(e) => return (StatusCode::BAD_REQUEST, e),
     };
-    let mut n = 0;
+    let mut res = Ok(0);
     app.update(|st| {
-        n = crate::midi::preset::apply(&preset, &r.device, r.replace, &mut st.midi.mappings);
+        res = crate::midi::preset::apply(
+            &preset,
+            &r.device,
+            r.replace,
+            r.start,
+            &mut st.midi.mappings,
+        );
+        if res.is_err() {
+            return;
+        }
         if !preset.colors.is_empty() {
             st.midi
                 .colors
@@ -480,11 +510,20 @@ async fn load_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl In
         }
         st.midi.rev += 1;
     });
+    let n = match res {
+        Ok(n) => n,
+        Err(e) => return (StatusCode::BAD_REQUEST, e),
+    };
+    let first = preset.mapping.iter().map(|m| m.exec).min();
+    let moved = match (first, r.start) {
+        (Some(f), Some(s)) if f != s => format!(", moved from {f} to {s}"),
+        _ => String::new(),
+    };
     crate::log::info(&format!(
-        "MIDI: loaded preset {} onto {} ({n} mappings)",
+        "MIDI: loaded preset {} onto {} ({n} mappings{moved})",
         preset.name, r.device
     ));
-    (StatusCode::OK, format!("{n} mappings loaded"))
+    (StatusCode::OK, format!("{n} mappings loaded{moved}"))
 }
 
 async fn delete_preset(Ax(app): Ax<Arc<App>>, Json(r): Json<PresetReq>) -> impl IntoResponse {
