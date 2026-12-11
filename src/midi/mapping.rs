@@ -415,6 +415,29 @@ pub enum Action {
     },
 }
 
+/// Moves mappings like Move in grandMA3: the lowest executor lands on `start`, the others keep
+/// their distance to it (201-205 to 301 gives 301-305). Nothing changes on an error.
+pub fn move_to<'a>(
+    ms: impl IntoIterator<Item = &'a mut Mapping>,
+    start: u32,
+) -> Result<(), String> {
+    let mut ms: Vec<&mut Mapping> = ms.into_iter().collect();
+    let Some(first) = ms.iter().map(|m| m.exec).min() else {
+        return Err("no mappings to move".into());
+    };
+    if start == 0 {
+        return Err("executor numbers start at 1".into());
+    }
+    let last = ms.iter().map(|m| m.exec).max().unwrap_or(first);
+    if u64::from(last - first) + u64::from(start) > u64::from(u32::MAX) {
+        return Err(format!("executor {start} is too high"));
+    }
+    for m in ms.iter_mut() {
+        m.exec = m.exec - first + start;
+    }
+    Ok(())
+}
+
 /// The executor an action goes to.
 pub fn action_exec(a: &Action) -> u32 {
     match *a {
@@ -1815,5 +1838,38 @@ mod tests {
         assert!(is_motorised(&c));
         // Executor 201 has fader 100 %.
         assert_eq!(encode(None, &c, &f), vec![vec![0xb4, 20, 127]]);
+    }
+
+    #[test]
+    fn move_keeps_distances() {
+        let mk = |exec| Mapping {
+            device: "d".into(),
+            control: format!("c{exec}"),
+            kind: Kind::Button,
+            midi: Addr {
+                ty: MsgType::Note,
+                channel: 1,
+                number: 1,
+            },
+            relative: Relative::default(),
+            exec,
+            page: None,
+            led: LedValues::default(),
+            pickup: false,
+            color_led: false,
+            mode: Default::default(),
+            feedback: Default::default(),
+        };
+        let mut ms = [mk(203), mk(201), mk(205)];
+        move_to(ms.iter_mut(), 301).unwrap();
+        assert_eq!(
+            ms.iter().map(|m| m.exec).collect::<Vec<_>>(),
+            [303, 301, 305]
+        );
+        move_to(ms.iter_mut(), 1).unwrap();
+        assert_eq!(ms.iter().map(|m| m.exec).collect::<Vec<_>>(), [3, 1, 5]);
+        assert!(move_to(ms.iter_mut(), 0).is_err());
+        assert!(move_to(std::iter::empty(), 101).is_err());
+        assert_eq!(ms[1].exec, 1);
     }
 }
