@@ -377,3 +377,12 @@ dim = 14
 color = "#caf0fe"
 on = 31
 dim = 15
+
+[[colors]]
+color = "none"
+on = 19
+dim = 3
+
+[keys]
+enabled = true
+led = 31

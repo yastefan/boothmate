@@ -225,6 +225,8 @@ mod tests {
         }
         let mw = read(&data, "builtin/midicraft-mix-wing-1.toml").unwrap();
         assert!(!mw.colors.is_empty());
+        assert!(mw.colors.iter().any(|c| c.color == crate::midi::mapping::NO_COLOR));
+        assert_eq!(mw.keys.as_ref().and_then(|k| k.led), Some(31));
         // Import: a free name next to an existing one.
         let t = text(&data, "builtin/midicraft-mix-wing-1.toml").unwrap();
         assert_eq!(
