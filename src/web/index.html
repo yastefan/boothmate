@@ -1063,7 +1063,11 @@ function ask(msg, { input = null, ok = "OK", cancel = true, hint = null } = {}) 
 }
 $("ask-ok").onclick = () => askDone && askDone($("ask-input").hidden ? true : $("ask-input").value);
 $("ask-cancel").onclick = () => askDone && askDone($("ask-input").hidden ? false : null);
-$("ask").onclick = e => { if (e.target.id === "ask") $("ask-cancel").onclick(); };
+// Close on a click on the backdrop only when the press started there too: selecting text in the
+// input and letting go outside the box must not close the dialog.
+let askDown = null;
+$("ask").onmousedown = e => { askDown = e.target; };
+$("ask").onclick = e => { if (e.target.id === "ask" && askDown === e.target) $("ask-cancel").onclick(); askDown = null; };
 document.addEventListener("keydown", e => {
   if (!askDone) return;
   if (e.key === "Escape") $("ask-cancel").onclick();
