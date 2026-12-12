@@ -53,6 +53,9 @@
   .plugin-manual { margin-top: 10px; } .plugin-manual summary { cursor: pointer; }
   .plugin-steps { margin: 8px 0 0; padding-left: 22px; } .plugin-steps li { margin: 6px 0; } .plugin-steps table { margin: 6px 0; color: var(--text); }
   .weburl a { color: var(--accent); }
+  .update { margin: -6px 2px 14px; } .update a { color: var(--accent); } .update.new { color: var(--text); background: #2a2210; border: 1px solid #6b5420; border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
+  .update .how { margin-top: 6px; color: var(--muted); } .update code { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+  .foot a.upd { color: var(--accent); }
   .netkv td { vertical-align: top; padding-top: 7px; padding-bottom: 7px; } .netkv td:last-child .muted { margin-top: 4px; }
   #net-host { margin-left: 10px; width: 12em; } .netports { margin-top: 8px; }
   code.sel-all { user-select: all; -webkit-user-select: all; }
@@ -493,9 +496,11 @@ Boothmate</h1>
 
 
   <section data-panel="status">
+    <div class="update new" id="update-new" hidden></div>
     <div id="summary" class="summary"></div>
     <div class="health" id="health"></div>
     <div class="weburl muted" id="weburl"></div>
+    <div class="update muted" id="update" hidden></div>
     <div class="cols">
       <div class="card grow">
         <div class="cardhead"><h2>DJ Link</h2><a href="#cdj">Open CDJs</a></div>
@@ -781,7 +786,7 @@ Boothmate</h1>
     </div>
   </section>
 </main>
-<footer class="foot"><span>Boothmate {{version}} · GPL-3.0</span><a href="https://github.com/yastefan/boothmate">Source &amp; guide</a><a class="fl" href="https://www.freudundlight.de/">made with love by <svg class="fl-mark" role="img" viewBox="0 22 494 112" aria-label="freud &amp; light"><defs><filter id="fl-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter></defs><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="fl-glow" stroke-width="9" filter="url(#fl-glow)" d="M302,100 L267,63 C259,55 262,38 275,38 C288,38 291,55 280,62 L265,73 C254,81 257,100 276,100 C289,100 296,90 299,76"/><path class="fl-text" d="M18,100 V52 A16 16 0 0 1 34,36 H40 M10,60 H32 M52,100 V60 M52,82 A20 20 0 0 1 72,60 H76 M88,80 H128 A20 20 0 1 0 122.14,94.14 M140,60 V80 A20 20 0 0 0 180,80 M180,60 V100 M232,80 A20 20 0 1 0 192,80 A20 20 0 1 0 232,80 M232,36 V100 M332,36 V100 M344,60 V100 M344,45 v0.01 M396,80 A20 20 0 1 0 356,80 A20 20 0 1 0 396,80 M396,60 V106 A18 18 0 0 1 378,124 H362 M408,36 V100 M408,80 A20 20 0 0 1 448,80 V100 M468,44 V90 A10 10 0 0 0 478,100 H484 M460,60 H484"/><path class="fl-amp" d="M302,100 L267,63 C259,55 262,38 275,38 C288,38 291,55 280,62 L265,73 C254,81 257,100 276,100 C289,100 296,90 299,76"/></g></svg></a></footer>
+<footer class="foot"><span>Boothmate {{version}} · GPL-3.0</span><a id="foot-update" class="upd" href="#status" hidden></a><a href="https://github.com/yastefan/boothmate">Source &amp; guide</a><a class="fl" href="https://www.freudundlight.de/">made with love by <svg class="fl-mark" role="img" viewBox="0 22 494 112" aria-label="freud &amp; light"><defs><filter id="fl-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter></defs><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="fl-glow" stroke-width="9" filter="url(#fl-glow)" d="M302,100 L267,63 C259,55 262,38 275,38 C288,38 291,55 280,62 L265,73 C254,81 257,100 276,100 C289,100 296,90 299,76"/><path class="fl-text" d="M18,100 V52 A16 16 0 0 1 34,36 H40 M10,60 H32 M52,100 V60 M52,82 A20 20 0 0 1 72,60 H76 M88,80 H128 A20 20 0 1 0 122.14,94.14 M140,60 V80 A20 20 0 0 0 180,80 M180,60 V100 M232,80 A20 20 0 1 0 192,80 A20 20 0 1 0 232,80 M232,36 V100 M332,36 V100 M344,60 V100 M344,45 v0.01 M396,80 A20 20 0 1 0 356,80 A20 20 0 1 0 396,80 M396,60 V106 A18 18 0 0 1 378,124 H362 M408,36 V100 M408,80 A20 20 0 0 1 448,80 V100 M468,44 V90 A10 10 0 0 0 478,100 H484 M460,60 H484"/><path class="fl-amp" d="M302,100 L267,63 C259,55 262,38 275,38 C288,38 291,55 280,62 L265,73 C254,81 257,100 276,100 C289,100 296,90 299,76"/></g></svg></a></footer>
 <div id="ask" class="askbg" hidden><div class="askbox" role="dialog" aria-modal="true">
   <p id="ask-msg"></p><input id="ask-input" hidden><p id="ask-hint" class="muted" hidden></p>
   <div class="prow"><button id="ask-cancel">Cancel</button><button id="ask-ok">OK</button></div>
@@ -900,6 +905,7 @@ function render(st) {
   $("masters").innerHTML = masters.join("") || `<div class="empty">None yet.</div>`;
 
   renderModules(st);
+  renderUpdate(st);
   renderMidi(st);
   renderCdj(st);
   renderTempo(st);
@@ -2466,6 +2472,76 @@ async function pollLog() {
   setHtml($("log"), logLines.slice().reverse().map(logRow).join("") || `<div class="muted">Nothing yet.</div>`);
   setHtml($("status-log"), logLines.slice(-6).reverse().map(logRow).join("") || `<div class="muted">Nothing yet.</div>`);
 }
+
+// Update hint: the browser asks GitHub for the newest release (at most every 6 hours, remembered
+// in localStorage). Nothing is downloaded or replaced automatically. ------------------------------
+const BUILD = { version: "{{version}}", platform: "{{platform}}" };
+const RELEASES = "https://github.com/yastefan/boothmate/releases";
+const PLATFORM_NAME = { mac: "macOS", win: "Windows", "linux-arm64": "Raspberry Pi (arm64)", "linux-x86_64": "Linux (x86_64)" };
+let release = (() => { try { return JSON.parse(localStorage.getItem("boothmate.release")) || null; } catch (e) { return null; } })();
+let releaseBusy = false;
+async function checkRelease(force) {
+  if (releaseBusy || !last || !last.modules.update_check) return;
+  const age = release ? Date.now() - release.t : Infinity;
+  if (!force && release && age < (release.error ? 30 * 60e3 : 6 * 3600e3)) return;
+  releaseBusy = true;
+  try {
+    const r = await fetch("https://api.github.com/repos/yastefan/boothmate/releases/latest", { headers: { accept: "application/vnd.github+json" }, cache: "no-store" });
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    const j = await r.json();
+    release = { t: Date.now(), tag: j.tag_name, page: j.html_url, assets: Object.fromEntries((j.assets || []).map(a => [a.name, a.browser_download_url])) };
+  } catch (e) {
+    release = { ...(release || {}), t: Date.now(), error: "GitHub not reachable" };
+  }
+  releaseBusy = false;
+  try { localStorage.setItem("boothmate.release", JSON.stringify(release)); } catch (e) {}
+  if (last) renderUpdate(last);
+}
+function renderUpdate(st) {
+  const foot = $("foot-update");
+  const on = st.modules.update_check;
+  if (on) checkRelease();
+  const latest = on && release && release.tag ? release.tag.replace(/^v/, "") : null;
+  const newer = latest && older(BUILD.version, latest);
+  foot.hidden = !newer;
+  if (newer) foot.textContent = `Update ${latest} available`;
+  // A new version shows above the status summary, otherwise one quiet line below it.
+  const el = newer ? $("update-new") : $("update");
+  $("update-new").hidden = !newer;
+  $("update").hidden = newer;
+  let html;
+  if (!on) {
+    html = `Boothmate ${esc(BUILD.version)} · update check is off · <a href="#" data-upd="on">Check GitHub for new versions</a>`;
+  } else if (newer) {
+    const ext = BUILD.platform.startsWith("linux") ? "tar.gz" : "zip";
+    const file = `Boothmate-${BUILD.platform}.${ext}`;
+    const url = (BUILD.platform && release.assets[file]) || null;
+    const page = release.page || RELEASES;
+    const how = BUILD.platform.startsWith("linux")
+      ? `On the ${BUILD.platform === "linux-arm64" ? "Pi" : "computer"}, in the folder that holds the Boothmate folder: <code>curl -L ${esc(url || "")} | tar xz</code>, then restart Boothmate (service: <code>sudo systemctl restart boothmate</code>). Settings, mappings and presets stay.`
+      : `Unpack it and copy everything into your Boothmate folder, replacing the old files. Settings, mappings and presets stay. Then update the plugin in the grandMA3 tab.`;
+    html = `<b>Boothmate ${esc(latest)} is available</b> (this is ${esc(BUILD.version)}): `
+      + (url ? `<a href="${esc(url)}">Download for ${esc(PLATFORM_NAME[BUILD.platform])}</a> · ` : "")
+      + `<a href="${esc(page)}">What's new</a> · <a href="#" data-upd="off">Don't check</a>`
+      + (url ? `<div class="how">${how}</div>` : "");
+  } else {
+    const min = release && release.t ? Math.round((Date.now() - release.t) / 60e3) : null;
+    const when = min == null ? "" : min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
+    html = `Boothmate ${esc(BUILD.version)} · `
+      + (!release ? "looking for updates …"
+        : release.error && !release.tag ? `couldn't look for updates (${esc(release.error)})`
+        : `up to date${when ? ` (checked ${when})` : ""}`)
+      + ` · <a href="#" data-upd="now">Check now</a> · <a href="#" data-upd="off">Don't check</a>`;
+  }
+  setHtml(el, html);
+}
+$("update").onclick = $("update-new").onclick = e => {
+  const a = e.target.closest("a[data-upd]");
+  if (!a) return;
+  e.preventDefault();
+  if (a.dataset.upd === "now") checkRelease(true);
+  else post("/api/modules", { update_check: a.dataset.upd === "on" });
+};
 
 buildTestController();
 let startTab = location.hash.slice(1);

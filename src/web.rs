@@ -18,6 +18,20 @@ use tokio_stream::{Stream, StreamExt};
 
 const INDEX: &str = include_str!("web/index.html");
 
+/// Which release download fits this build (`Boothmate-<platform>.zip` / `.tar.gz`), for the
+/// update hint in the web UI. Empty: none, the hint links to the release page.
+const PLATFORM: &str = if cfg!(target_os = "macos") {
+    "mac"
+} else if cfg!(windows) {
+    "win"
+} else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+    "linux-arm64"
+} else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+    "linux-x86_64"
+} else {
+    ""
+};
+
 /// The addresses a browser can open for `listen`, and whether only this computer can reach
 /// it. An unspecified address (`0.0.0.0`) lists the computer's network addresses.
 pub fn urls(listen: &str) -> (Vec<String>, bool) {
@@ -47,7 +61,13 @@ pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .route(
             "/",
-            get(|| async { Html(INDEX.replace("{{version}}", env!("CARGO_PKG_VERSION"))) }),
+            get(|| async {
+                Html(
+                    INDEX
+                        .replace("{{version}}", env!("CARGO_PKG_VERSION"))
+                        .replace("{{platform}}", PLATFORM),
+                )
+            }),
         )
         .route("/api/state", get(state))
         .route("/api/events", get(events))
@@ -666,9 +686,10 @@ struct ModulesReq {
     cdj: Option<bool>,
     virtual_controller: Option<bool>,
     ma_keys: Option<bool>,
+    update_check: Option<bool>,
 }
 
-/// Switches MIDI, DJ Link, the virtual controller or grandMA3 keys on or off and saves it to boothmate.toml.
+/// Switches MIDI, DJ Link, the virtual controller, grandMA3 keys or the update check on or off and saves it to boothmate.toml.
 async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl IntoResponse {
     let mut saves = vec![];
     app.modules.send_modify(|m| {
@@ -687,6 +708,10 @@ async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl I
         if let Some(v) = r.ma_keys {
             m.ma_keys = v;
             saves.push(("ma", "keys", v));
+        }
+        if let Some(v) = r.update_check {
+            m.update_check = v;
+            saves.push(("updates", "check", v));
         }
     });
     let m = *app.modules.borrow();
