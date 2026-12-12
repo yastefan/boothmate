@@ -53,6 +53,8 @@ Boothmate on another machine than grandMA3 (for example a Raspberry Pi): in the 
 
 **From the network** in the same card opens the web UI to tablets and laptops. Other devices ask for the access token once (or open `http://<address>:8088/?token=<token>`); this computer never does. The settings are saved in `boothmate.toml` (`web.listen`, `web.token`, `plugin.host`, `plugin.token`, `osc.listen`, `osc.send`) and apply after a restart; on Linux without a window the card restarts Boothmate itself.
 
+Updates: the Status tab says when a newer Boothmate is on GitHub, with a download link for this platform (the footer shows it on every tab). The web UI asks the GitHub Releases API directly, at most every 6 hours; nothing is downloaded or replaced by itself. To update, unpack the new release and copy it into your Boothmate folder, replacing the old files: `boothmate.toml`, `midi.toml`, `tempo.toml` and `presets/` are not in the release and stay. In the macOS Finder, hold Option while dropping to **Merge** folders if you added your own files to `ma-profiles/` or `devices/`. Then update the grandMA3 plugin in the **grandMA3** tab. **Don't check** (or `updates.check = false` in `boothmate.toml`) switches the check off.
+
 ```
 Boothmate/
   Boothmate.app, boothmate-win.exe, boothmate (Linux)
