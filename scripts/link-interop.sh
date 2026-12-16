@@ -23,4 +23,20 @@ esac
 c++ -O2 -std=c++17 -w $platform \
   -I"$work/link/include" -I"$work/link/modules/asio-standalone/asio/include" \
   tools/link-probe/probe.cpp -o "$work/probe" -lpthread
-LINK_PROBE="$work/probe" cargo test --locked link::tests::interop -- --ignored --nocapture --test-threads=1
+run() {
+  LINK_PROBE="$work/probe" cargo test --locked link::tests::interop -- --ignored --nocapture --test-threads=1
+}
+echo "== IPv4 and IPv6"
+run
+# Link 3.1+ also talks over IPv6 link-local, as a fallback where IPv4 multicast does not get
+# through (seen with Resolume on Windows over WiFi). Test that path alone where there is one.
+if [ "$(uname)" = Darwin ] && ifconfig | grep -q 'inet6 fe80'; then has6=1
+elif [ -r /proc/net/if_inet6 ] && grep -qv ' lo$' /proc/net/if_inet6 && grep -q '^fe80' /proc/net/if_inet6; then has6=1
+else has6=0; fi
+if [ "$has6" = 1 ]; then
+  echo "== IPv6 link-local only"
+  BOOTHMATE_LINK_IP=v6 run
+else
+  echo "== IPv6 link-local only: no IPv6 link-local address on this machine, not tested"
+  [ -z "${LINK_REQUIRE_V6:-}" ] || exit 1
+fi

@@ -4,11 +4,12 @@
 //! an unofficial, independent implementation of the Ableton Link protocol. Changes for
 //! Boothmate: `set_tempo`, `force_beat_at_time` and the client-to-session timeline step follow
 //! the official Link code again (in 0.1.0 a forced beat landed up to a bar off after commit),
-//! interfaces come from `netdev`, edition 2021, `instant_at`.
+//! interfaces come from `netdev`, IPv6 link-local gateways (`mep6`), edition
+//! 2021, `instant_at`.
 //!
 //! Scope: peer discovery, clock-offset measurement, shared tempo / beat grid,
-//! and start/stop synchronization over IPv4 (IPv6 link-local gateways and the
-//! Link Audio extension are not implemented).
+//! and start/stop synchronization over IPv4 and IPv6 link-local (added for
+//! Boothmate, like Link 3.1+). The Link Audio extension is not implemented.
 //!
 //! Quantities carry their unit and clock frame in the type system: beat
 //! magnitudes and quanta are [`Beats`], instants of the local clock are
@@ -28,7 +29,7 @@
 
 mod clock;
 mod engine;
-mod gateway;
+pub mod gateway;
 mod ids;
 mod msg;
 mod payload;

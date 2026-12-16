@@ -343,6 +343,15 @@ mod tests {
         use std::io::{BufRead, BufReader};
         use std::process::{Command, Stdio};
         let probe = std::env::var("LINK_PROBE").expect("LINK_PROBE");
+        // BOOTHMATE_LINK_IP=v6: only IPv6 link-local gateways (the way Link 3.1+ falls back
+        // when IPv4 multicast does not get through).
+        let only = std::env::var("BOOTHMATE_LINK_IP").unwrap_or_default();
+        let gws = proto::gateway::usable_addrs();
+        eprintln!(
+            "Link gateways ({}): {gws:?}",
+            if only.is_empty() { "all" } else { &only }
+        );
+        assert!(!gws.is_empty(), "no network interface for Link");
         #[allow(clippy::unnecessary_cast)] // not i64 on every platform
         let mono_us = || {
             let mut ts = libc::timespec {
