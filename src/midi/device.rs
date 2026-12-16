@@ -11,7 +11,7 @@ use std::path::Path;
 /// Id of the built-in test controller in the web UI.
 pub const TEST_ID: &str = "test";
 
-/// The test controller in the web UI: 8 RGB buttons, 8 motor faders, 4 encoders.
+/// The test controller in the web UI: two blocks of 5 strips, each with an encoder, a motor fader and an RGB button.
 const TEST_PROFILE: &str = r##"
 name = "Test controller (web UI)"
 
@@ -20,7 +20,7 @@ name = "Button {i}"
 kind = "button"
 type = "note"
 number = 0
-count = 8
+count = 10
 feedback = "rgb"
 
 [[controls]]
@@ -28,7 +28,7 @@ name = "Fader {i}"
 kind = "fader"
 type = "cc"
 number = 0
-count = 8
+count = 10
 feedback = "value"
 touch = 64
 
@@ -37,7 +37,7 @@ name = "Encoder {i}"
 kind = "encoder"
 type = "cc"
 number = 16
-count = 4
+count = 10
 relative = "signed-bit"
 feedback = "ring"
 ring = 48
@@ -502,7 +502,7 @@ mod tests {
     #[test]
     fn test_profile_expands() {
         let p = DeviceProfile::test();
-        assert_eq!(p.controls.len(), 20);
+        assert_eq!(p.controls.len(), 30);
         let f = p.control("Fader 3").unwrap();
         assert_eq!(f.addr.unwrap().number, 2);
         assert_eq!(f.touch.unwrap().number, 66);

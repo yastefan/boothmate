@@ -559,6 +559,29 @@
   .lvl { border-radius: 2px; font-family: var(--mono); }
   .apnow small, .fd label small { font-family: var(--mono); letter-spacing: .1em; }
   .foot { font-family: var(--mono); font-size: 11px; }
+  /* grandMA3 tab: connection as readouts, help text behind info icons. */
+  .readouts { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .readouts .ro { flex: 1 1 150px; background: #111216; padding: 8px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .readouts small { display: flex; align-items: center; gap: 6px; font: 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .readouts b { font: 500 13px var(--mono); overflow-wrap: anywhere; }
+  .checks { gap: 0; } .checks div { padding: 7px 0; border-bottom: 1px solid #1f2025; }
+  .checks span { font: 12px var(--mono); color: var(--muted); }
+  .hint { background: #1b1c21; border: 1px solid var(--line2); border-left: 3px solid var(--accent); }
+  .netkv td:first-child { font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding-top: 12px; }
+  .netkv td:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .netkv td:last-child > .muted { flex-basis: 100%; margin: 0; font-size: 12px; }
+  .netkv code { font-size: 13px; }
+  #net-host { margin-left: 0; }
+  table.kv td:last-child { font-family: var(--mono); font-size: 12px; }
+  .plugin-ver { font-size: 13px; }
+  .tc { gap: 16px; align-items: stretch; padding: 0; background: none; border: 0; }
+  .tcgrp { background: #101114; border: 1px solid var(--line2); border-radius: 3px; padding: 6px 10px 10px; }
+  .tcgrp:nth-child(2) { background: #16171b; border-color: #41434c; }
+  .tcrow { display: flex; gap: 10px; }
+  .strip { width: 68px; }
+  .lcd { width: 68px; border-radius: 2px; }
+  .pad { border-radius: 3px; width: 52px; }
+  .knob { width: 46px; height: 46px; } .knob span { width: 34px; height: 34px; font: 11px var(--mono); }
+  .small { font-family: var(--mono); }
 </style>
 </head>
 <body>
@@ -807,19 +830,36 @@ Boothmate</h1>
   </section>
 
   <section data-panel="ma3" class="stack">
+    <div class="card">
+      <div class="cardhead"><h2>Connection</h2><div class="right"><button id="resync" title="Ask the plugin to read the page again">Resync</button></div></div>
+      <div class="readouts" id="ma3-conn"></div>
+    </div>
     <div class="cols">
-      <div class="card side">
-        <div class="cardhead"><h2>Connection</h2><div class="right"><button id="resync" title="Ask the plugin to read the page again">Resync</button></div></div>
-        <table class="kv" id="ma3-conn"></table>
-      </div>
       <div class="card set grow">
         <div class="cardhead">
-          <h2>Setup in grandMA3</h2>
+          <h2>Setup in grandMA3</h2><i class="info" title="OSC lines Boothmate needs, and the Art-Net timecode input when timecode is on. &quot;Set up&quot; adds or fixes only these and never removes anything. Save the show in grandMA3 afterwards.">i</i>
           <div class="right"><button id="setup-check">Check again</button><button id="setup-apply">Set up in grandMA3</button></div>
         </div>
-        <p class="muted" style="margin-top: 0;">OSC lines Boothmate needs, and the Art-Net timecode input when timecode is on. "Set up" adds or fixes only these and never removes anything. Save the show in grandMA3 afterwards.</p>
         <div id="setup-checks" class="checks"></div>
         <p id="setup-msg" class="hint" hidden></p>
+      </div>
+      <div class="card set side">
+        <div class="cardhead">
+          <h2>Plugin</h2>
+          <div class="right"><button id="plugin-update" class="active" title="Boothmate sends the new plugin to grandMA3; the plugin writes it into the grandMA3 library and replaces itself through a macro">Update plugin</button></div>
+        </div>
+        <div id="plugin-ver" class="plugin-ver"></div>
+        <p id="plugin-update-msg" class="hint" hidden></p>
+        <details id="plugin-manual" class="plugin-manual">
+          <summary>Install by hand: first install, or a plugin older than 0.4.0</summary>
+          <ol class="muted plugin-steps">
+            <li>Copy the plugin into a grandMA3 library on this computer or stick:
+              <table id="plugin-libs"></table>
+              <p id="plugin-msg" class="hint" hidden></p></li>
+            <li>In grandMA3: open the Plugin pool, edit a free slot (or the old Boothmate plugin), press Import and pick <b>boothmate</b> from the library.</li>
+            <li>Start it with <code>Plugin "boothmate"</code> and save the show. Later versions then update with one click.</li>
+          </ol>
+        </details>
       </div>
     </div>
     <div class="card set" id="net-card">
@@ -834,31 +874,13 @@ Boothmate</h1>
           <input id="net-host" placeholder="IP of the grandMA3 computer" autocomplete="off" hidden>
           <div class="muted" id="net-ma-info"></div></td></tr>
         <tr id="net-token-row"><td>Access token</td><td><code id="net-token"></code> <button id="net-newtoken" title="Devices with the old token must enter the new one">New token</button>
-          <div class="muted">Browsers on other devices ask for it once; this computer never does. The plugin needs it too when grandMA3 runs elsewhere.</div></td></tr>
+          <i class="info" title="Browsers on other devices ask for it once; this computer never does. The plugin needs it too when grandMA3 runs elsewhere.">i</i></td></tr>
         <tr id="net-cmd-row"><td>Plugin start</td><td><code id="net-cmd" class="sel-all"></code>
-          <div class="muted">Type this once in grandMA3's command line. "Set up in grandMA3" then puts it into the show's autostart macro and points the OSC lines at Boothmate.</div></td></tr>
+          <i class="info" title="Type this once in grandMA3's command line. &quot;Set up in grandMA3&quot; then puts it into the show's autostart macro and points the OSC lines at Boothmate.">i</i></td></tr>
       </table>
       <p id="net-msg" class="hint" hidden></p>
       <details class="netports"><summary class="muted">Ports</summary><table class="kv" id="net-ports"></table>
         <p class="muted">Other ports: <code>boothmate.toml</code> (and the plugin's <code>port=</code>).</p></details>
-    </div>
-    <div class="card set">
-      <div class="cardhead">
-        <h2>Plugin</h2>
-        <div class="right"><button id="plugin-update" class="active" title="Boothmate sends the new plugin to grandMA3; the plugin writes it into the grandMA3 library and replaces itself through a macro">Update plugin</button></div>
-      </div>
-      <div id="plugin-ver" class="plugin-ver"></div>
-      <p id="plugin-update-msg" class="hint" hidden></p>
-      <details id="plugin-manual" class="plugin-manual">
-        <summary>Install by hand: first install, or a plugin older than 0.4.0</summary>
-        <ol class="muted plugin-steps">
-          <li>Copy the plugin into a grandMA3 library on this computer or stick:
-            <table id="plugin-libs"></table>
-            <p id="plugin-msg" class="hint" hidden></p></li>
-          <li>In grandMA3: open the Plugin pool, edit a free slot (or the old Boothmate plugin), press Import and pick <b>boothmate</b> from the library.</li>
-          <li>Start it with <code>Plugin "boothmate"</code> and save the show. Later versions then update with one click.</li>
-        </ol>
-      </details>
     </div>
     <div class="cols">
       <div class="card grow">
@@ -1315,21 +1337,18 @@ function renderMidi(st) {
   renderBulk(st);
 
   const fb = m.feedback.test || {};
-  for (let i = 1; i <= 8; i++) {
-    const b = fb[`Button ${i}`] || {}, f = fb[`Fader ${i}`] || {};
+  for (let i = 1; i <= TC_N; i++) {
+    const b = fb[`Button ${i}`] || {}, f = fb[`Fader ${i}`] || {}, e = fb[`Encoder ${i}`] || {};
     const pad = $(`tc-b${i}`), lv = { on: 1, dim: .35, off: 0 }[b.level || "off"];
     pad.style.background = lv ? (b.color || "#ffffff") : "#222";
     pad.style.opacity = lv ? Math.max(lv, .35) : 1;
     pad.style.filter = b.level === "dim" ? "brightness(.45)" : "";
-    $(`tc-l${i}`).textContent = b.text || f.text || "";
+    $(`tc-l${i}`).textContent = b.text || f.text || e.text || "";
     const inp = $(`tc-f${i}`);
     if (!inp.dragging && f.value != null) inp.value = Math.round(f.value * 1.27);
-  }
-  for (let i = 1; i <= 4; i++) {
-    const e = fb[`Encoder ${i}`] || {}, v = e.value ?? 0;
+    const v = e.value ?? 0;
     $(`tc-e${i}`).style.background = `conic-gradient(from 225deg, var(--accent) ${v * 2.7}deg, var(--line) 0 270deg, transparent 0)`;
     $(`tc-e${i}`).firstChild.textContent = e.value != null ? Math.round(v) : "";
-    $(`tc-el${i}`).textContent = e.text || `Encoder ${i}`;
   }
 }
 
@@ -1648,7 +1667,7 @@ function renderPorts(st) {
       title: on ? "Not connected. Boothmate looks for it every 2 seconds. Switch it off if you don't use it now." : "Switched off and not connected." });
   }
   const vc = st.modules.virtual_controller;
-  devInfo.set("test", `<span class="chip dim">8 buttons, 8 motor faders, 4 encoders on this page</span>`);
+  devInfo.set("test", `<span class="chip dim">10 buttons, 10 motor faders, 10 encoders on this page</span>`);
   ctls.push({ id: "test", name: "Virtual controller", level: vc ? "ok" : "off", on: vc, attr: `data-vc="1"`, title: "For trying mappings without hardware" });
   const node = (cls, attrs, inner) => `<div class="node ${cls}" ${attrs}>${inner}</div>`;
   let html = m.ports.length ? "" : `<p class="muted" style="margin: 0 6px 6px;">No MIDI controller found. Plug one in: Boothmate looks every 2 seconds.</p>`;
@@ -1714,16 +1733,22 @@ $("detail-right").onclick = e => { if (e.target.closest("[data-unfocus]")) { foc
 
 const send = bytes => post("/api/midi/test", { bytes });
 
+// Two blocks of 5 strips like a small fader wing: encoder on top, fader, button at the bottom.
+const TC_N = 10;
 function buildTestController() {
-  let html = "";
-  for (let i = 1; i <= 8; i++) html += `<div class="strip"><div class="lcd" id="tc-l${i}"></div>
-    <div class="pad" id="tc-b${i}" title="Button ${i}"></div>
+  const strip = i => `<div class="strip"><div class="lcd" id="tc-l${i}"></div>
+    <div class="knob" id="tc-e${i}" title="Encoder ${i}: drag up/down or use the mouse wheel"><span></span></div>
     <div class="fbox"><input type="range" min="0" max="127" value="0" id="tc-f${i}" title="Fader ${i}"></div>
+    <div class="pad" id="tc-b${i}" title="Button ${i}"></div>
     <div class="small">${i}</div></div>`;
-  for (let i = 1; i <= 4; i++) html += `<div class="strip"><div class="lcd" id="tc-el${i}"></div>
-    <div class="knob" id="tc-e${i}" title="Encoder ${i}: drag up/down or use the mouse wheel"><span></span></div><div class="small">Enc ${i}</div></div>`;
+  let html = "";
+  for (let g = 0; g < TC_N / 5; g++) {
+    html += `<div class="tcgrp"><div class="blabel">${g * 5 + 1}\u2013${g * 5 + 5}</div><div class="tcrow">`;
+    for (let i = g * 5 + 1; i <= g * 5 + 5; i++) html += strip(i);
+    html += `</div></div>`;
+  }
   $("tc").innerHTML = html;
-  for (let i = 1; i <= 8; i++) {
+  for (let i = 1; i <= TC_N; i++) {
     const pad = $(`tc-b${i}`), n = i - 1;
     const up = () => { if (pad.classList.contains("down")) { pad.classList.remove("down"); send([0x80, n, 0]); } };
     pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); pad.classList.add("down"); send([0x90, n, 127]); };
@@ -1732,8 +1757,6 @@ function buildTestController() {
     f.onpointerdown = () => { f.dragging = true; send([0x90, 63 + i, 127]); };
     f.onpointerup = f.onpointercancel = () => { f.dragging = false; send([0x90, 63 + i, 0]); };
     f.oninput = () => send([0xb0, n, +f.value]);
-  }
-  for (let i = 1; i <= 4; i++) {
     const k = $(`tc-e${i}`), cc = 15 + i;
     const turn = d => { if (d) send([0xb0, cc, d > 0 ? Math.min(d, 15) : 64 + Math.min(-d, 15)]); };
     k.onwheel = e => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); };
@@ -2489,13 +2512,14 @@ requestAnimationFrame(drawTimelines);
 function renderMa3(st) {
   const c = st.connections;
   const rows = [
-    ["Plugin", c.plugin_connected ? `connected to ${c.plugin_addr}` : `${c.plugin_addr}: ${c.plugin_error || "connecting"}`],
+    ["Plugin", c.plugin_connected ? `${c.plugin_addr}` : `${c.plugin_addr}: ${c.plugin_error || "connecting"}`],
     ["grandMA3", c.ma_version || "–"], ["Plugin version", c.plugin_version || "–"],
     ["Profile", c.profile + (c.profile_fallback ? " (read-only fallback)" : "")],
-    ["OSC in", `${c.osc_listen}: ${c.osc_error || `${c.osc_packets} messages${c.osc_last ? ", last " + ago(c.osc_last) : ""}`}`],
+    ["OSC in", `${c.osc_listen} · ${c.osc_error || `${c.osc_packets} msg${c.osc_last ? " · " + ago(c.osc_last) : ""}`}`],
     ["OSC out", c.osc_send || "–"], ["Page", st.page ?? "–"],
   ];
-  setHtml($("ma3-conn"), rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join(""));
+  const lv = [c.plugin_connected ? "ok" : "bad", c.ma_version ? "ok" : "off", c.plugin_version ? "ok" : "off", "none", c.osc_error ? "bad" : c.osc_packets ? "ok" : "off", c.osc_send ? "ok" : "off", "none"];
+  setHtml($("ma3-conn"), rows.map(([k, v], i) => `<div class="ro"><small>${lv[i] !== "none" ? `<span class="dot ${lv[i]}"></span>` : ""}${esc(k)}</small><b>${esc(v)}</b></div>`).join(""));
 }
 
 // grandMA3 setup through the plugin ---------------------------------------------------------------
