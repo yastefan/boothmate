@@ -536,7 +536,7 @@ mod tray {
 }
 
 mod icon {
-    //! Boothmate's logo (spotlight with a beat in its beam). Sources: assets/icon/*.svg,
+    //! Boothmate's logo (a cat peeking over a fader desk). Sources: assets/icon/*.svg,
     //! the PNGs and the .ico are rendered from them.
 
     /// App icon, 512 px: window icon on Windows, Dock icon on macOS.
