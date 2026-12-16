@@ -555,7 +555,7 @@ Boothmate</h1>
     <div id="tempo-wrap" class="stack">
       <div class="card" id="tempo-box">
         <div class="cardhead"><h2 id="tempo-title">Tempo to grandMA3</h2></div>
-        <p class="muted" style="margin-top: 0;">Speed masters follow the BPM of the tempo master (or a fixed player, or Ableton Link) through the plugin. Beat actions press an executor key on beats, bars and phrases. Saved in <code>tempo.toml</code>.</p>
+        <p class="muted" style="margin-top: 0;">Speed masters follow the BPM of the tempo master (or a fixed player, Ableton Link, or the CDJs with Link as fallback) through the plugin. Beat actions press an executor key on beats, bars and phrases. Saved in <code>tempo.toml</code>.</p>
         <p id="tempo-note" class="hint" hidden></p>
         <table><thead><tr><th>Speed master</th><th>Follows</th><th>Factor</th><th title="FastSync of the phasers on this speed master, on the first beat of every 8-bar phrase">Phaser sync</th><th>BPM</th><th></th></tr></thead><tbody id="speed-rows"></tbody></table>
         <p><button id="speed-add">Add speed master</button></p>
@@ -1042,18 +1042,22 @@ function renderLink(st) {
 // Tempo link ------------------------------------------------------------------------------------
 const triggers = { beat: "every beat", downbeat: "every bar (downbeat)", bar4: "every 4 bars", phrase: "every phrase (8 bars)", track: "track change", master: "master change" };
 const opt = (v, cur, label) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(label ?? v)}</option>`;
-const playerSel = (i, kind, item) => { const cur = item.link ? "link" : (item.player ?? ""); return `<select data-k="${kind}" data-i="${i}" data-f="player">${opt("", cur, "tempo master")}${range(1, 6).map(n => opt(n, cur, "player " + n)).join("")}${opt("link", cur, "Ableton Link")}</select>`; };
+const playerSel = (i, kind, item) => { const cur = item.link ? "link" : item.or_link ? "cdjlink" : (item.player ?? ""); return `<select data-k="${kind}" data-i="${i}" data-f="player">${opt("", cur, "tempo master")}${range(1, 6).map(n => opt(n, cur, "player " + n)).join("")}${opt("link", cur, "Ableton Link")}${opt("cdjlink", cur, "CDJs, else Link")}</select>`; };
+// "CDJs, else Link": which source it follows right now.
+let fallbackSrc = "";
+const srcTag = item => item.or_link ? ` <span class="muted" title="CDJs while the tempo master plays, Ableton Link after 2 s without a CDJ beat">now: ${fallbackSrc}</span>` : "";
 let tempoRules = null;
 
 function renderTempo(st) {
-  const t = st.tempo;
+  const t = st.tempo, lk = st.link;
   tempoRules = t.rules;
+  fallbackSrc = t.cdj_active ? "CDJs" : (lk && lk.on && lk.bpm > 0 && (lk.peers > 0 || lk.sending != null)) ? "Link" : "nothing (holding)";
   $("tempo-note").hidden = !t.note || !(t.rules.speed.length || t.rules.action.length);
   $("tempo-note").textContent = t.note || "";
   $("tempo-title").textContent = `Tempo to grandMA3 (${t.rules.speed.length + t.rules.action.length})`;
   setHtml($("speed-rows"), t.rules.speed.map((l, i) => `<tr>
     <td>Master 3.<input type="number" min="1" max="99" value="${l.master}" data-k="speed" data-i="${i}" data-f="master" style="width:4em"></td>
-    <td>${playerSel(i, "speed", l)}</td>
+    <td>${playerSel(i, "speed", l)}${srcTag(l)}</td>
     <td><select data-k="speed" data-i="${i}" data-f="factor">${[0.25, 0.5, 1, 2, 4].map(f => opt(f, l.factor, "× " + f)).join("")}</select></td>
     <td><select data-k="speed" data-i="${i}" data-f="phase">${opt("off", l.phase)}${opt("phrase", l.phase, "every phrase")}</select></td>
     <td>${t.sent[l.master] != null ? t.sent[l.master].toFixed(2) + " BPM" : "&ndash;"}</td>
@@ -1062,7 +1066,7 @@ function renderTempo(st) {
     <td><select data-k="action" data-i="${i}" data-f="on">${Object.entries(triggers).map(([k, v]) => opt(k, a.on, v)).join("")}</select></td>
     <td><input type="number" min="101" max="498" value="${a.exec}" data-k="action" data-i="${i}" data-f="exec" style="width:5em"></td>
     <td><input type="number" min="1" placeholder="current" value="${a.page ?? ""}" data-k="action" data-i="${i}" data-f="page" style="width:6em"></td>
-    <td>${playerSel(i, "action", a)}</td>
+    <td>${playerSel(i, "action", a)}${srcTag(a)}</td>
     <td><button data-del="action" data-i="${i}">Delete</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">No beat actions.</td></tr>`);
 }
 
@@ -1072,8 +1076,9 @@ $("tempo-box").onchange = e => {
   if (!k || !tempoRules) return;
   const rules = structuredClone(tempoRules), item = rules[k][i];
   const v = el.value;
-  if (f === "player" && v === "link") { delete item.player; item.link = true; }
-  else if (f === "player" || f === "page") { if (f === "player") delete item.link; if (v === "") delete item[f]; else item[f] = +v; }
+  if (f === "player" && v === "link") { delete item.player; delete item.or_link; item.link = true; }
+  else if (f === "player" && v === "cdjlink") { delete item.player; delete item.link; item.or_link = true; }
+  else if (f === "player" || f === "page") { if (f === "player") { delete item.link; delete item.or_link; } if (v === "") delete item[f]; else item[f] = +v; }
   else if (f === "master" || f === "exec" || f === "factor") item[f] = +v;
   else item[f] = v;
   saveTempo(rules);
