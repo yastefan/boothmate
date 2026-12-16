@@ -131,6 +131,8 @@ pub struct Modules {
     pub virtual_controller: bool,
     /// grandMA3 keys (Store, Edit, ...) on controller executors.
     pub ma_keys: bool,
+    /// Look up new Boothmate releases on GitHub (done by the web UI).
+    pub update_check: bool,
 }
 
 impl Modules {
@@ -140,6 +142,7 @@ impl Modules {
             cdj: c.cdj.enabled,
             virtual_controller: c.midi.virtual_controller,
             ma_keys: c.ma.keys,
+            update_check: c.updates.check,
         }
     }
 }

@@ -78,6 +78,12 @@ token = ""
 # Open the Boothmate window (macOS, Windows). Off = only the web UI; open it in a browser.
 # The web UI is always there too, also with the window.
 window = true
+
+[updates]
+# Look up the newest release on GitHub and show a hint with a download link when there is one.
+# The web UI asks GitHub directly, at most every 6 hours; offline it only says so. Also
+# switchable in the web UI (Status tab).
+check = true
 "#;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -90,6 +96,19 @@ pub struct Config {
     pub cdj: Cdj,
     pub timecode: Timecode,
     pub web: Web,
+    pub updates: Updates,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    pub check: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self { check: true }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -268,13 +287,14 @@ mod tests {
         assert!(c.midi.virtual_port);
         assert!(!c.cdj.enabled && c.cdj.status);
         assert_eq!(c.cdj.player, 7);
+        assert!(c.updates.check);
     }
 
     #[test]
     fn partial_config_uses_defaults() {
         let c: Config = toml::from_str("[web]\nlisten = \"0.0.0.0:80\"").unwrap();
         assert_eq!(c.web.listen, "0.0.0.0:80");
-        assert!(c.web.window);
+        assert!(c.web.window && c.updates.check);
         assert_eq!(c.osc.listen, "127.0.0.1:9001");
     }
 }
