@@ -510,7 +510,10 @@
   .setcol h3, .mnav h3 { color: var(--muted); }
   .cardhead a { color: var(--accent); font: 12px var(--mono); }
   .cardhead a::after { content: " \2192"; }
-  .card.set { background: var(--panel); border: 1px solid var(--line2); border-left: 3px solid var(--accent); }
+  /* Settings cards: amber frame and a tinted head strip, so they never read as content. */
+  .card.set { background: var(--panel); border: 2px solid #8a6528; }
+  .card.set .cardhead, .mnav .navhead { background: #2a2112; border-bottom-color: #8a6528; }
+  .card.set .cardhead h2, .mnav .navhead h2 { color: var(--accent); }
   .card.set .cardhead h2::before { color: var(--accent); }
   .mnav { padding: 0 10px 12px; } .mnav .navhead { margin: 0 -10px 8px; padding: 0 16px; min-height: 34px; background: var(--panel2); border-bottom: 1px solid var(--line); }
   .summary { border-radius: 3px; border-left-width: 3px !important; padding: 12px 16px; }
