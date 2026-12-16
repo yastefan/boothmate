@@ -408,8 +408,10 @@ impl CdjState {
                 let d = self.device(p.number, now, simulated);
                 d.position_ms = Some(p.playhead_ms);
                 d.track_len_s = Some(p.track_len_s);
-                if p.bpm.is_some() {
-                    d.bpm = p.bpm;
+                // The freshest tempo: position packets come every 30 ms, status every 200 ms.
+                if let Some(bpm) = p.bpm.filter(|b| *b > 0.0) {
+                    d.bpm = Some(bpm);
+                    d.pitch = p.pitch;
                 }
             }
             Packet::Status(s) => {
@@ -721,6 +723,34 @@ mod tests {
         assert!(ev
             .iter()
             .any(|e| matches!(e, Event::Track { number: 1, track: Some(t) } if t.id == 43)));
+    }
+
+    /// Club capture of two CDJ-3000s (players 2 and 3), both in a loop, with two tempo master
+    /// handoffs. Trimmed to DJ Link packets, IPs and MACs anonymized.
+    #[test]
+    fn club_capture_keeps_bpm_through_loops_and_handoffs() {
+        let capture = include_bytes!("../../testdata/cdj3000-loop-handoff.pcap");
+        let all = crate::cdj::pcap::read(capture).unwrap();
+        let mut st = CdjState::default();
+        let mut masters = vec![];
+        let mut checked = 0;
+        for dg in crate::cdj::check::djlink(all) {
+            let Some(p) = packet::parse(dg.dst_port, &dg.payload) else {
+                continue;
+            };
+            for e in st.apply(p, Some(dg.src), dg.time_us / 1000, false) {
+                if let Event::Master(m) = e {
+                    masters.push(m);
+                }
+            }
+            for d in st.devices.values().filter(|d| d.status) {
+                let bpm = d.bpm.expect("BPM known");
+                assert!((125.0..135.0).contains(&bpm), "player {}: {bpm} BPM", d.number);
+                checked += 1;
+            }
+        }
+        assert!(checked > 1000);
+        assert_eq!(masters, [Some(2), Some(3), Some(2)]);
     }
 
     #[test]

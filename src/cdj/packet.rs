@@ -74,11 +74,15 @@ pub struct Beat {
 }
 
 /// CDJ-3000 absolute position on port 50001 (type 0x0b), every 30 ms while a track is loaded.
+/// Layout: track length (s) at 0x24, playhead (ms) at 0x28, pitch (signed, percent x 100) at
+/// 0x2c, effective BPM x 10 at 0x38; 0x30-0x37 are zero.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Position {
     pub number: u8,
     pub track_len_s: u32,
     pub playhead_ms: u32,
+    /// Pitch in percent.
+    pub pitch: f32,
     /// Effective BPM, `None` when unknown.
     pub bpm: Option<f32>,
 }
@@ -196,13 +200,14 @@ pub fn parse(port: u16, d: &[u8]) -> Option<Packet> {
                 beat_in_bar: d[0x5c],
             }))
         }
-        (BEAT_PORT, 0x0b) if d.len() >= 0x34 => {
-            let bpm = u32_at(d, 0x30);
+        (BEAT_PORT, 0x0b) if d.len() >= 0x3c => {
+            let bpm = u32_at(d, 0x38);
             Some(Packet::Position(Position {
                 number: d[0x21],
                 track_len_s: u32_at(d, 0x24),
                 playhead_ms: u32_at(d, 0x28),
-                bpm: (bpm != 0xffff_ffff).then(|| bpm as f32 / 10.0),
+                pitch: u32_at(d, 0x2c) as i32 as f32 / 100.0,
+                bpm: (bpm != 0xffff_ffff && bpm != 0).then(|| bpm as f32 / 10.0),
             }))
         }
         // Short status packets come from rekordbox; skip them.
@@ -346,11 +351,19 @@ pub fn beat(name: &str, number: u8, track_bpm: f32, pitch_pct: f32, beat_in_bar:
 }
 
 /// CDJ-3000 position packet (type 0x0b), used by the simulator and tests.
-pub fn position(name: &str, number: u8, track_len_s: u32, playhead_ms: u32, bpm: f32) -> Vec<u8> {
+pub fn position(
+    name: &str,
+    number: u8,
+    track_len_s: u32,
+    playhead_ms: u32,
+    pitch_pct: f32,
+    bpm: f32,
+) -> Vec<u8> {
     let mut b = header_50001(0x0b, name, number, 0x3c);
     b[0x24..0x28].copy_from_slice(&track_len_s.to_be_bytes());
     b[0x28..0x2c].copy_from_slice(&playhead_ms.to_be_bytes());
-    b[0x30..0x34].copy_from_slice(&((bpm * 10.0).round() as u32).to_be_bytes());
+    b[0x2c..0x30].copy_from_slice(&((pitch_pct * 100.0).round() as i32).to_be_bytes());
+    b[0x38..0x3c].copy_from_slice(&((bpm * 10.0).round() as u32).to_be_bytes());
     b
 }
 
@@ -531,13 +544,13 @@ mod tests {
     #[test]
     fn position_and_mixer() {
         let Some(Packet::Position(p)) =
-            parse(BEAT_PORT, &position("CDJ-3000", 2, 300, 61_234, 126.4))
+            parse(BEAT_PORT, &position("CDJ-3000", 2, 300, 61_234, -0.7, 126.4))
         else {
             panic!()
         };
         assert_eq!(
-            (p.number, p.track_len_s, p.playhead_ms, p.bpm),
-            (2, 300, 61_234, Some(126.4))
+            (p.number, p.track_len_s, p.playhead_ms, p.pitch, p.bpm),
+            (2, 300, 61_234, -0.7, Some(126.4))
         );
         let Some(Packet::MixerStatus(m)) = parse(
             STATUS_PORT,
@@ -549,6 +562,32 @@ mod tests {
             (m.number, m.master, m.bpm, m.beat_in_bar),
             (33, false, Some(128.0), 2)
         );
+    }
+
+    /// Position packet of a CDJ-3000 (club capture, player 3 at -0.70 %, 131.1 BPM): the BPM is
+    /// at 0x38, 0x30-0x37 are zero.
+    #[test]
+    fn captured_cdj3000_position() {
+        let mut b = vec![0u8; 0x3c];
+        b[..0x13].copy_from_slice(b"Qspt1WmJOL\x0bCDJ-3000");
+        let tail: &[u8] = &[
+            0x00, 0x03, 0x00, 0x18, 0x00, 0x00, 0x01, 0x7e, 0x00, 0x02, 0x77, 0xd7, 0xff, 0xff,
+            0xff, 0xba, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x1f,
+        ];
+        b[0x20..].copy_from_slice(tail);
+        let Some(Packet::Position(p)) = parse(BEAT_PORT, &b) else {
+            panic!("not parsed")
+        };
+        assert_eq!(
+            (p.number, p.track_len_s, p.playhead_ms, p.pitch, p.bpm),
+            (3, 382, 161_751, -0.7, Some(131.1))
+        );
+        // A zero BPM is unknown, not 0 BPM.
+        b[0x38..0x3c].fill(0);
+        let Some(Packet::Position(p)) = parse(BEAT_PORT, &b) else {
+            panic!()
+        };
+        assert_eq!(p.bpm, None);
     }
 
     #[test]

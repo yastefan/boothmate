@@ -194,7 +194,7 @@ impl Sim {
                 let len = (p.track_len_ms / 1000.0) as u32;
                 out.push((
                     BEAT_PORT,
-                    packet::position(p.name, p.number, len, p.pos as u32, bpm),
+                    packet::position(p.name, p.number, len, p.pos as u32, p.pitch, bpm),
                 ));
             }
         }
