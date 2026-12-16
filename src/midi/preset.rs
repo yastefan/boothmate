@@ -41,10 +41,16 @@ pub struct PresetInfo {
 pub const BUILTIN: &str = "builtin/";
 
 /// Presets shipped with Boothmate: file name and text.
-const BUILTINS: &[(&str, &str)] = &[(
-    "midicraft-mix.toml",
-    include_str!("../../presets/midicraft-mix.toml"),
-)];
+const BUILTINS: &[(&str, &str)] = &[
+    (
+        "midicraft-mix.toml",
+        include_str!("../../presets/midicraft-mix.toml"),
+    ),
+    (
+        "midifighter-spectra.toml",
+        include_str!("../../presets/midifighter-spectra.toml"),
+    ),
+];
 
 fn builtin(file: &str) -> Option<&'static str> {
     let name = file.strip_prefix(BUILTIN)?;
