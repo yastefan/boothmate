@@ -42,7 +42,8 @@ virtual_controller = false
 virtual_port = true
 # MIDI ports to leave alone (parts of the name), e.g. ["IAC", "Network"]. Hidden in the web UI.
 ignore = []
-# Controllers switched off in the web UI (full port names). They stay listed there.
+# Controllers switched off in the web UI (full port names, or profile ids from devices/). They stay
+# listed there, also while they are not plugged in.
 disabled = []
 
 [cdj]

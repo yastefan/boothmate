@@ -170,6 +170,11 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
             ignore: app.config.midi.ignore.clone(),
             disabled: sent_disabled.clone(),
             patterns: profiles.iter().flat_map(|p| p.ports.clone()).collect(),
+            profiles: profiles
+                .iter()
+                .filter(|p| p.id != TEST_ID)
+                .map(|p| (p.id.clone(), p.ports.clone()))
+                .collect(),
         },
         ev_tx,
     );

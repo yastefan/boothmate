@@ -355,12 +355,37 @@ pub struct PortInfo {
     pub output: bool,
 }
 
+impl MidiState {
+    /// Uses a controller or switches it off. `port` is a port name, or the device id (profile id
+    /// or port name) of a controller that is not plugged in. A port with a profile is saved by
+    /// its profile id, so it stays off when it comes back under another port name.
+    pub fn switch_port(&mut self, port: &str, enabled: bool) {
+        let id = self
+            .ports
+            .iter()
+            .find(|p| p.port == port)
+            .and_then(|p| p.profile.clone())
+            .unwrap_or_else(|| port.to_string());
+        self.disabled.retain(|d| d != port && d != &id);
+        if !enabled {
+            self.disabled.push(id.clone());
+        }
+        for p in self.ports.iter_mut() {
+            if p.port == port || p.profile.as_deref() == Some(id.as_str()) {
+                p.enabled = enabled;
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LastInput {
     pub device: String,
     pub control: Option<String>,
     pub msg: String,
     pub value: u16,
+    /// Counts inputs, so the web UI sees a repeated value (relative encoders) as new.
+    pub n: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -481,11 +506,13 @@ pub fn on_input(
     input: Input,
     encoder_step: f32,
 ) -> Vec<Action> {
+    let n = st.midi.last_input.as_ref().map_or(0, |l| l.n.wrapping_add(1));
     st.midi.last_input = Some(LastInput {
         device: device.into(),
         control: Some(control.name.clone()),
         msg: input.addr.to_string(),
         value: input.value,
+        n,
     });
     if let Some(learn) = &mut st.midi.learn {
         learn_control(learn, device, control, generic, input);
@@ -982,6 +1009,29 @@ pub fn is_motorised(c: &Control) -> bool {
 mod tests {
     use super::*;
     use crate::state::Executor;
+
+    #[test]
+    fn switches_ports_by_profile_id() {
+        let mut m = MidiState {
+            ports: vec![PortInfo {
+                port: "MIDIIN2 (APC mini mk2)".into(),
+                name: "APC mini mk2".into(),
+                profile: Some("akai-apc-mini-mk2".into()),
+                enabled: true,
+                output: true,
+            }],
+            disabled: vec!["MIDIIN2 (APC mini mk2)".into()],
+            ..Default::default()
+        };
+        m.switch_port("MIDIIN2 (APC mini mk2)", false);
+        assert_eq!(m.disabled, ["akai-apc-mini-mk2"]);
+        assert!(!m.ports[0].enabled);
+        // Not plugged in: switched by its device id.
+        m.ports.clear();
+        m.switch_port("akai-apc-mini-mk2", true);
+        m.switch_port("MIDICRAFT MIX", false);
+        assert_eq!(m.disabled, ["MIDICRAFT MIX"]);
+    }
 
     fn note(n: u8) -> Addr {
         Addr {
