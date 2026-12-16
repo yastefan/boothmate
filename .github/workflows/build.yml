@@ -19,6 +19,8 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: scripts/check-captures.sh
+      # Ableton Link against the official library (reference peer built from source).
+      - run: scripts/link-interop.sh
 
   package:
     needs: test

@@ -184,6 +184,7 @@ dependencies = [
  "core-foundation",
  "coremidi",
  "embed-resource",
+ "libc",
  "midir",
  "netdev",
  "objc2",

@@ -9,10 +9,15 @@
 //!   and the plugin restores the exact tempo right after it.
 //! - Beat actions press executor keys over OSC on beats, downbeats, every 4 bars, every phrase
 //!   (8 bars), on track and on master changes.
+//! - Instead of a player, both can follow Ableton Link (`link = true`): the session's tempo,
+//!   and its beats and bars (see `crate::link`). Phrases (8 bars) then count from Boothmate's
+//!   own Link beat count, which follows the tempo master's bars while Boothmate sends the CDJs
+//!   into Link.
 //!
 //! Rules live in `tempo.toml` in the data folder and can be edited in the web UI.
 
 use crate::cdj::tracker::{CdjState, Event};
+use crate::link::{Beat as LinkBeat, LinkState};
 use crate::midi::mapping::Action;
 use crate::App;
 use serde::{Deserialize, Serialize};
@@ -47,6 +52,9 @@ pub struct SpeedLink {
     /// Player number to follow; absent = the tempo master.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub player: Option<u8>,
+    /// Follow Ableton Link instead of a player.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub link: bool,
     /// 0.5 = half time, 2 = double time.
     #[serde(default = "one")]
     pub factor: f32,
@@ -56,6 +64,10 @@ pub struct SpeedLink {
 
 fn one() -> f32 {
     1.0
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// When the speed master's phase is reset to the CDJ beat.
@@ -79,6 +91,9 @@ pub struct BeatAction {
     /// Player whose beats count; absent = the tempo master.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub player: Option<u8>,
+    /// The beats of Ableton Link instead of a player (beat, downbeat, bar4 and phrase).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub link: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +163,7 @@ impl Engine {
         now: u64,
     ) -> Vec<Out> {
         let mut out = vec![];
-        for l in &rules.speed {
+        for l in rules.speed.iter().filter(|l| !l.link) {
             let Some(src) = source(cdj, l.player) else {
                 continue;
             };
@@ -163,16 +178,7 @@ impl Engine {
                 continue;
             };
             let bpm = ((bpm * l.factor) * 100.0).round() / 100.0;
-            let due = match self.sent.get(&l.master) {
-                None => true,
-                Some(&(last, t)) => {
-                    let age = now.saturating_sub(t);
-                    ((bpm - last).abs() >= BPM_STEP && age >= SPEED_INTERVAL_MS)
-                        || age >= SPEED_REFRESH_MS
-                }
-            };
-            if due {
-                self.sent.insert(l.master, (bpm, now));
+            if self.due(l.master, bpm, now) {
                 out.push(Out::Speed {
                     master: l.master,
                     bpm,
@@ -191,7 +197,7 @@ impl Engine {
                     let bar_in_8 = d.and_then(|d| d.bar_in_8);
                     let down = *beat_in_bar == 1;
                     for l in &rules.speed {
-                        if source(cdj, l.player) != Some(*number) {
+                        if l.link || source(cdj, l.player) != Some(*number) {
                             continue;
                         }
                         let fire = match l.phase {
@@ -203,7 +209,7 @@ impl Engine {
                         }
                     }
                     for (i, a) in rules.action.iter().enumerate() {
-                        if source(cdj, a.player) != Some(*number) {
+                        if a.link || source(cdj, a.player) != Some(*number) {
                             continue;
                         }
                         let fire = match a.on {
@@ -227,7 +233,10 @@ impl Engine {
                     track: Some(_),
                 } => {
                     for (i, a) in rules.action.iter().enumerate() {
-                        if a.on == Trigger::Track && source(cdj, a.player) == Some(*number) {
+                        if a.on == Trigger::Track
+                            && !a.link
+                            && source(cdj, a.player) == Some(*number)
+                        {
                             out.push(Out::Tap {
                                 page: a.page,
                                 exec: a.exec,
@@ -238,7 +247,7 @@ impl Engine {
                 }
                 Event::Master(Some(_)) => {
                     for (i, a) in rules.action.iter().enumerate() {
-                        if a.on == Trigger::Master {
+                        if a.on == Trigger::Master && !a.link {
                             out.push(Out::Tap {
                                 page: a.page,
                                 exec: a.exec,
@@ -251,6 +260,70 @@ impl Engine {
             }
         }
         out
+    }
+
+    /// The rules that follow Ableton Link: its tempo (only while it has one, see
+    /// `LinkState::has_tempo`) and its beats.
+    pub fn step_link(
+        &mut self,
+        rules: &TempoFile,
+        link: &LinkState,
+        beats: &[LinkBeat],
+        now: u64,
+    ) -> Vec<Out> {
+        let mut out = vec![];
+        if link.has_tempo() {
+            for l in rules.speed.iter().filter(|l| l.link) {
+                let bpm = ((link.bpm as f32 * l.factor) * 100.0).round() / 100.0;
+                if self.due(l.master, bpm, now) {
+                    out.push(Out::Speed {
+                        master: l.master,
+                        bpm,
+                    });
+                }
+            }
+        }
+        for b in beats {
+            for l in rules.speed.iter().filter(|l| l.link) {
+                if l.phase == Phase::Phrase && b.starts(8) {
+                    out.push(Out::Phase { master: l.master });
+                }
+            }
+            for (i, a) in rules.action.iter().enumerate().filter(|(_, a)| a.link) {
+                let fire = match a.on {
+                    Trigger::Beat => true,
+                    Trigger::Downbeat => b.down(),
+                    Trigger::Bar4 => b.starts(4),
+                    Trigger::Phrase => b.starts(8),
+                    Trigger::Track | Trigger::Master => false,
+                };
+                if fire {
+                    out.push(Out::Tap {
+                        page: a.page,
+                        exec: a.exec,
+                        action: i,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether `bpm` is due for `master` (changed, not too soon, or a refresh), and if so
+    /// notes it as sent.
+    fn due(&mut self, master: u32, bpm: f32, now: u64) -> bool {
+        let due = match self.sent.get(&master) {
+            None => true,
+            Some(&(last, t)) => {
+                let age = now.saturating_sub(t);
+                ((bpm - last).abs() >= BPM_STEP && age >= SPEED_INTERVAL_MS)
+                    || age >= SPEED_REFRESH_MS
+            }
+        };
+        if due {
+            self.sent.insert(master, (bpm, now));
+        }
+        due
     }
 }
 
@@ -290,8 +363,9 @@ pub fn save(dir: &Path, rules: &TempoFile) -> Result<(), String> {
     let text = toml::to_string(rules).map_err(|e| e.to_string())?;
     let text = format!(
         "# Tempo link, written by Boothmate. [[speed]]: speed master <master> follows the tempo master\n\
-         # (or <player>), times <factor>; phase = off | phrase. [[action]]: press executor <exec>\n\
-         # on beat | downbeat | bar4 | phrase | track | master (page absent = current page).\n\n{text}"
+         # (or <player>, or Ableton Link with link = true), times <factor>; phase = off | phrase.\n\
+         # [[action]]: press executor <exec> on beat | downbeat | bar4 | phrase | track | master\n\
+         # (page absent = current page) of the tempo master, <player> or Ableton Link (link = true).\n\n{text}"
     );
     std::fs::write(path(dir), text).map_err(|e| e.to_string())
 }
@@ -307,14 +381,34 @@ pub async fn run(app: Arc<App>) {
     }
     app.update(|st| st.tempo.rules = rules);
     let mut rx = app.cdj_events.subscribe();
+    let mut link_rx = app.link_beats.subscribe();
     let mut engine = Engine::default();
     let mut connected = false;
     let mut last_rules = TempoFile::default();
+    let no_events: Arc<Vec<Event>> = Arc::new(vec![]);
     loop {
-        let events = match rx.recv().await {
-            Ok(e) => e,
-            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-            Err(_) => return,
+        use tokio::sync::broadcast::error::RecvError;
+        // While Link is on, also wake up now and then: the Link tempo needs refreshing
+        // without any CDJ.
+        let link_on = app.modules.borrow().link;
+        let (events, link_beats) = tokio::select! {
+            r = rx.recv() => match r {
+                Ok(e) => (e, vec![]),
+                Err(RecvError::Lagged(_)) => continue,
+                Err(_) => return,
+            },
+            r = link_rx.recv() => match r {
+                Ok(b) => (no_events.clone(), vec![b]),
+                Err(RecvError::Lagged(_)) => continue,
+                Err(_) => return,
+            },
+            _ = async {
+                if link_on {
+                    tokio::time::sleep(Duration::from_millis(250)).await
+                } else {
+                    std::future::pending().await
+                }
+            } => (no_events.clone(), vec![]),
         };
         let now = crate::state::now_ms();
         let (outs, page, ok) = {
@@ -331,7 +425,8 @@ pub async fn run(app: Arc<App>) {
                 engine.reset();
                 last_rules = st.tempo.rules.clone();
             }
-            let outs = engine.step(&st.tempo.rules, &st.cdj, &events, now);
+            let mut outs = engine.step(&st.tempo.rules, &st.cdj, &events, now);
+            outs.extend(engine.step_link(&st.tempo.rules, &st.link, &link_beats, now));
             (outs, st.page, ok)
         };
         if outs.is_empty() {
@@ -591,6 +686,80 @@ mod tests {
     }
 
     #[test]
+    fn link_rules_follow_link_only() {
+        let rules: TempoFile = toml::from_str(
+            "[[speed]]\nmaster = 1\nlink = true\nphase = \"phrase\"\n\
+             [[speed]]\nmaster = 2\nfactor = 0.5\nlink = true\n\
+             [[speed]]\nmaster = 3\n\
+             [[action]]\non = \"downbeat\"\nexec = 101\nlink = true\n\
+             [[action]]\non = \"phrase\"\nexec = 102\nlink = true\n\
+             [[action]]\non = \"beat\"\nexec = 103",
+        )
+        .unwrap();
+        let mut e = Engine::default();
+        // Link alone with no other app: its tempo is only Boothmate's default, not followed.
+        let mut link = LinkState {
+            on: true,
+            bpm: 120.0,
+            ..Default::default()
+        };
+        assert!(e.step_link(&rules, &link, &[], 0).is_empty());
+        link.peers = 1;
+        link.bpm = 126.0;
+        assert_eq!(
+            e.step_link(&rules, &link, &[], 0),
+            vec![
+                Out::Speed {
+                    master: 1,
+                    bpm: 126.0
+                },
+                Out::Speed {
+                    master: 2,
+                    bpm: 63.0
+                }
+            ]
+        );
+        assert!(e.step_link(&rules, &link, &[], 100).is_empty());
+        assert_eq!(e.step_link(&rules, &link, &[], SPEED_REFRESH_MS).len(), 2);
+        // Beats: downbeats and phrases from the Link beat count; CDJ rules stay out.
+        let mut taps = vec![];
+        let mut phases = 0;
+        for n in 0..=64 {
+            for o in e.step_link(&rules, &link, &[LinkBeat::of(n)], SPEED_REFRESH_MS) {
+                match o {
+                    Out::Tap { exec, .. } => taps.push((n, exec)),
+                    Out::Phase { master } => {
+                        assert_eq!(master, 1);
+                        phases += 1
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(taps.iter().filter(|t| t.1 == 101).count(), 17);
+        assert_eq!(
+            taps.iter()
+                .filter(|t| t.1 == 102)
+                .map(|t| t.0)
+                .collect::<Vec<_>>(),
+            [0, 32, 64]
+        );
+        assert!(!taps.iter().any(|t| t.1 == 103));
+        assert_eq!(phases, 3);
+        // And the CDJ step leaves the Link rules alone.
+        let mut cdj = CdjState::default();
+        let ev = feed(&mut cdj, STATUS_PORT, &status(1, 1, true, true, 128.0), 0);
+        let out = e.step(&rules, &cdj, &ev, 0);
+        assert_eq!(
+            out,
+            vec![Out::Speed {
+                master: 3,
+                bpm: 128.0
+            }]
+        );
+    }
+
+    #[test]
     fn plugin_version_check() {
         assert!(!plugin_supports_speed("0.1.0"));
         assert!(plugin_supports_speed("0.2.0"));
@@ -603,6 +772,7 @@ mod tests {
             speed: vec![SpeedLink {
                 master: 1,
                 player: None,
+                link: true,
                 factor: 1.0,
                 phase: Phase::Phrase,
             }],
@@ -611,6 +781,7 @@ mod tests {
                 exec: 201,
                 page: Some(3),
                 player: Some(2),
+                link: false,
             }],
         };
         let text = toml::to_string(&f).unwrap();

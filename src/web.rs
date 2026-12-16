@@ -694,9 +694,12 @@ struct ModulesReq {
     virtual_controller: Option<bool>,
     ma_keys: Option<bool>,
     update_check: Option<bool>,
+    link: Option<bool>,
+    link_output: Option<bool>,
+    link_start_stop: Option<bool>,
 }
 
-/// Switches MIDI, DJ Link, the virtual controller, grandMA3 keys or the update check on or off and saves it to boothmate.toml.
+/// Switches MIDI, DJ Link, Ableton Link (and its options), the virtual controller, grandMA3 keys or the update check on or off and saves it to boothmate.toml.
 async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl IntoResponse {
     let mut saves = vec![];
     app.modules.send_modify(|m| {
@@ -719,6 +722,18 @@ async fn set_modules(Ax(app): Ax<Arc<App>>, Json(r): Json<ModulesReq>) -> impl I
         if let Some(v) = r.update_check {
             m.update_check = v;
             saves.push(("updates", "check", v));
+        }
+        if let Some(v) = r.link {
+            m.link = v;
+            saves.push(("link", "enabled", v));
+        }
+        if let Some(v) = r.link_output {
+            m.link_output = v;
+            saves.push(("link", "output", v));
+        }
+        if let Some(v) = r.link_start_stop {
+            m.link_start_stop = v;
+            saves.push(("link", "start_stop", v));
         }
     });
     let m = *app.modules.borrow();

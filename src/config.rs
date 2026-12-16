@@ -69,6 +69,17 @@ target = "127.0.0.1:6454"
 # 24, 25 or 30.
 fps = 30
 
+[link]
+# Ableton Link: Boothmate joins the Link session of Ableton Live, Resolume, Traktor and other Link
+# apps on the local network. Off (the default) = no sockets and no timers. Also switchable in the
+# web UI (CDJs & Link tab).
+enabled = false
+# CDJs -> Link: the tempo master's tempo and bar phase go into the session (the CDJs win). Off =
+# Boothmate only listens, e.g. for speed masters that follow Link.
+output = true
+# The session starts and stops with the tempo master (for apps with Start/Stop Sync on).
+start_stop = false
+
 [web]
 # "0.0.0.0:8088" = reachable from other devices (tablet, laptop), e.g. when Boothmate runs on a
 # Raspberry Pi. They then need the access token below; this computer itself never does.
@@ -95,6 +106,7 @@ pub struct Config {
     pub midi: Midi,
     pub cdj: Cdj,
     pub timecode: Timecode,
+    pub link: LinkConfig,
     pub web: Web,
     pub updates: Updates,
 }
@@ -125,6 +137,24 @@ impl Default for Timecode {
             enabled: false,
             target: "127.0.0.1:6454".into(),
             fps: 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct LinkConfig {
+    pub enabled: bool,
+    pub output: bool,
+    pub start_stop: bool,
+}
+
+impl Default for LinkConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            output: true,
+            start_stop: false,
         }
     }
 }
