@@ -6,6 +6,7 @@ mod autostart;
 mod bundle;
 mod cdj;
 mod config;
+mod link;
 mod log;
 mod ma_keys;
 mod midi;
@@ -40,6 +41,10 @@ pub struct App {
     pub midi_test: tokio::sync::mpsc::UnboundedSender<Vec<u8>>,
     /// Events from the DJ Link module, for the tempo link.
     pub cdj_events: tokio::sync::broadcast::Sender<Arc<Vec<cdj::tracker::Event>>>,
+    /// Beats of the Ableton Link session, for the tempo link.
+    pub link_beats: tokio::sync::broadcast::Sender<link::Beat>,
+    /// The Link peer while Link is switched on.
+    pub link: Mutex<Option<Arc<link::proto::Link>>>,
     /// JSON lines for the Lua plugin (speed and phase).
     pub plugin_ops: tokio::sync::broadcast::Sender<String>,
     /// Capture file to replay as DJ Link traffic (`--replay`).
@@ -253,6 +258,8 @@ fn prepare(
         midi_test,
         cdj_replay,
         cdj_events: tokio::sync::broadcast::channel(256).0,
+        link_beats: tokio::sync::broadcast::channel(64).0,
+        link: Mutex::new(None),
         plugin_ops: tokio::sync::broadcast::channel(64).0,
         osc_out,
         modules: watch::channel(modules).0,
@@ -288,6 +295,7 @@ fn serve(app: Arc<App>, midi_test_rx: MidiTestRx, ready: impl FnOnce(&str)) -> R
         tokio::spawn(plugin::run(app.clone()));
         tokio::spawn(midi::run(app.clone(), midi_test_rx));
         tokio::spawn(cdj::run(app.clone()));
+        tokio::spawn(link::run(app.clone()));
         tokio::spawn(tempo::run(app.clone()));
         tokio::spawn(autopilot::run(app.clone()));
         tokio::spawn(timecode::run(app.clone()));

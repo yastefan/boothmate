@@ -17,7 +17,7 @@ Connecting a MIDI controller to grandMA3 is a chore, though. The built-in MIDI r
 
 A detail for nerds: the two directions don't speak the same language. Boothmate sends a key press to the executor, `/Page1/Key201`. grandMA3 reports back over OSC not the executor but the object behind it, for example sequence 2 at `/14.14.1.7.2`. Which sequence sits on which executor comes from the Boothmate plugin. From that, Boothmate builds the mapping and keeps it current on every page change, which is how it knows which button to light and which motor fader to move.
 
-In a club with CDJs there is more. The tempo is usually tapped by hand, and over a long night the tapping sometimes falls short. And from front of house you can't see what comes next in the track. The CDJs already know the tempo, the beat and, from the rekordbox analysis, where the chorus starts. Boothmate listens to the Pro DJ Link network, read-only, and hands it to grandMA3: speed masters follow the tempo master, executors fire on beats, bars or phrases, and the playhead can drive a timecode show. The waveform of the playing tracks, with beat grid and phrases, shows when the break or the drop comes, so the full strobe doesn't go out on a fake drop.
+In a club with CDJs there is more. The tempo is usually tapped by hand, and over a long night the tapping sometimes falls short. And from front of house you can't see what comes next in the track. The CDJs already know the tempo, the beat and, from the rekordbox analysis, where the chorus starts. Boothmate listens to the Pro DJ Link network, read-only, and hands it to grandMA3: speed masters follow the tempo master, executors fire on beats, bars or phrases, and the playhead can drive a timecode show. With Ableton Link on, Resolume, Ableton Live and other Link apps follow the CDJs too, and without CDJs the speed masters can follow Link instead. The waveform of the playing tracks, with beat grid and phrases, shows when the break or the drop comes, so the full strobe doesn't go out on a fake drop.
 
 ![Setup: two CDJs and a DJM on a switch, one Ethernet cable to a laptop at front of house running Boothmate and grandMA3 onPC with the Boothmate plugin, a MIDI controller on USB](docs/images/club-setup.svg)
 
@@ -47,7 +47,7 @@ The [guide](docs/guide.md) has the details: manual OSC setup, button modes and L
 | Status | MIDI & Mapping | CDJs |
 | --- | --- | --- |
 | [![Status tab](docs/images/status.png)](docs/images/status.png) | [![MIDI & Mapping tab](docs/images/mapping.png)](docs/images/mapping.png) | [![CDJs tab](docs/images/cdjs.png)](docs/images/cdjs.png) |
-| Every connection at a glance, and what to do when one is not green. | Executors laid out as in grandMA3, controllers on the left. | Players, tracks and phrases, and the tempo link to grandMA3. |
+| Every connection at a glance, and what to do when one is not green. | Executors laid out as in grandMA3, controllers on the left. | Players, tracks and phrases, Ableton Link, and the tempo link to grandMA3. |
 
 The screenshots use the built-in CDJ simulator and a fake grandMA3 (`tools/fake-ma3.lua`).
 
@@ -63,9 +63,9 @@ On macOS, `scripts/try.sh <pr>` runs the CI build of a pull request or branch wi
 
 ## Credits
 
-Pro DJ Link support is written from the protocol analysis by [Deep Symmetry](https://djl-analysis.deepsymmetry.org/). Thanks to the authors of [alphatheta-connect](https://github.com/chrisle/alphatheta-connect), [rekordcrate](https://github.com/Holzhaus/rekordcrate) and [pam-osc](https://github.com/xxpasixx/pam-osc) for their work.
+Pro DJ Link support is written from the protocol analysis by [Deep Symmetry](https://djl-analysis.deepsymmetry.org/). Ableton Link support is based on [ablink](https://github.com/akx/ablink) and tested against the official [Ableton Link](https://github.com/Ableton/link) library. Thanks to the authors of [alphatheta-connect](https://github.com/chrisle/alphatheta-connect), [rekordcrate](https://github.com/Holzhaus/rekordcrate) and [pam-osc](https://github.com/xxpasixx/pam-osc) for their work.
 
-grandMA3 is a trademark of MA Lighting. Pioneer DJ, CDJ and rekordbox are trademarks of AlphaTheta. Boothmate is not affiliated with either company.
+grandMA3 is a trademark of MA Lighting. Pioneer DJ, CDJ and rekordbox are trademarks of AlphaTheta. Ableton and Link are trademarks of Ableton AG. Boothmate is not affiliated with any of these companies.
 
 ## License
 

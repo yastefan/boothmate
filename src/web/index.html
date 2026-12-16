@@ -482,7 +482,7 @@
 Boothmate</h1>
   <nav id="tabs" aria-label="Sections">
     <button data-tab="status"><span class="dot" id="dot-status"></span>Status</button>
-    <button data-tab="cdj"><span class="dot" id="dot-cdj"></span>CDJs</button>
+    <button data-tab="cdj"><span class="dot" id="dot-cdj"></span>CDJs &amp; Link</button>
     <button data-tab="mapping"><span class="dot" id="dot-mapping"></span>MIDI &amp; Mapping</button>
     <button data-tab="ma3"><span class="dot" id="dot-ma3"></span>grandMA3</button>
     <button data-tab="autopilot"><span class="dot none" id="dot-autopilot"></span>Autopilot</button>
@@ -535,14 +535,27 @@ Boothmate</h1>
         </div>
       </div>
     </div>
+    <div class="card set" id="link-card">
+      <div class="cardhead">
+        <h2>Ableton Link</h2>
+        <div class="right">
+          <button id="link-ss" class="switch" title="Start and stop the Link session with the tempo master, for apps with Start/Stop Sync on">Start/Stop</button>
+          <button id="link-out" class="switch" title="The tempo master's tempo and bar phase go into the Link session. The CDJs win: tempo or phase changes by other apps snap back. Off: Boothmate only listens.">CDJs → Link</button>
+          <button id="link-on" class="switch" title="Join the Link session of Ableton Live, Resolume, Traktor and other Link apps on this network. Off: no network sockets and no timers.">Ableton Link</button>
+        </div>
+      </div>
+      <div class="setrow" id="link-row"><div class="beats" id="link-beats" title="Beat in bar of the Link session" style="width: 120px; flex: none;"></div><span class="muted" id="link-info"></span></div>
+    </div>
     <div id="cdj-body" class="stack">
       <div class="card">
         <div class="cardhead"><h2>Players</h2></div>
         <div class="players" id="cdj-players"></div>
       </div>
+    </div>
+    <div id="tempo-wrap" class="stack">
       <div class="card" id="tempo-box">
         <div class="cardhead"><h2 id="tempo-title">Tempo to grandMA3</h2></div>
-        <p class="muted" style="margin-top: 0;">Speed masters follow the BPM of the tempo master (or a fixed player) through the plugin. Beat actions press an executor key on beats, bars and phrases. Saved in <code>tempo.toml</code>.</p>
+        <p class="muted" style="margin-top: 0;">Speed masters follow the BPM of the tempo master (or a fixed player, or Ableton Link) through the plugin. Beat actions press an executor key on beats, bars and phrases. Saved in <code>tempo.toml</code>.</p>
         <p id="tempo-note" class="hint" hidden></p>
         <table><thead><tr><th>Speed master</th><th>Follows</th><th>Factor</th><th title="FastSync of the phasers on this speed master, on the first beat of every 8-bar phrase">Phaser sync</th><th>BPM</th><th></th></tr></thead><tbody id="speed-rows"></tbody></table>
         <p><button id="speed-add">Add speed master</button></p>
@@ -919,6 +932,7 @@ function render(st) {
   renderUpdate(st);
   renderMidi(st);
   renderCdj(st);
+  renderLink(st);
   renderTempo(st);
   const hs = health(st);
   renderDots(hs);
@@ -1005,10 +1019,30 @@ $("tc-on").onclick = () => post("/api/timecode", { on: !(last && last.timecode.o
 $("cdj-sim").onclick = () => post("/api/cdj/simulate", { on: !(last && last.cdj.simulator) });
 $("cdj-rec").onclick = () => post("/api/cdj/record", { on: !(last && last.cdj.record) });
 
+// Ableton Link ----------------------------------------------------------------------------------
+function renderLink(st) {
+  const l = st.link, mo = st.modules;
+  $("link-out").hidden = $("link-ss").hidden = !mo.link;
+  setHtml($("link-beats"), mo.link ? [1, 2, 3, 4].map(i => `<i class="${i === l.beat_in_bar ? "on" + (i === 1 ? " down" : "") : ""}"></i>`).join("") : "");
+  const info = [];
+  if (!mo.link) info.push("Off: no network sockets, no timers. On, Boothmate joins the Link session of Ableton Live, Resolume, Traktor and other Link apps on this network: the CDJs drive them, and speed masters or beat actions can follow Link (choose Ableton Link under Follows below).");
+  else {
+    if (!l.interfaces) info.push("No network interface for Link yet.");
+    info.push(`<b>${l.bpm.toFixed(2)} BPM</b>`);
+    info.push(l.peers ? `${l.peers} other Link app${l.peers === 1 ? "" : "s"}` : "No other Link app on the network");
+    if (l.sending != null) info.push(`sending tempo and bars of player ${l.sending}`);
+    else if (mo.link_output && !mo.cdj) info.push("DJ Link is off: not sending");
+    else if (mo.link_output) info.push("not sending: no playing tempo master");
+    else info.push("listening only");
+    if (mo.link_start_stop) info.push(l.playing ? "playing" : "stopped");
+  }
+  setHtml($("link-info"), info.join(" · "));
+}
+
 // Tempo link ------------------------------------------------------------------------------------
 const triggers = { beat: "every beat", downbeat: "every bar (downbeat)", bar4: "every 4 bars", phrase: "every phrase (8 bars)", track: "track change", master: "master change" };
 const opt = (v, cur, label) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(label ?? v)}</option>`;
-const playerSel = (i, kind, cur) => `<select data-k="${kind}" data-i="${i}" data-f="player">${opt("", cur ?? "", "tempo master")}${range(1, 6).map(n => opt(n, cur ?? "", "player " + n)).join("")}</select>`;
+const playerSel = (i, kind, item) => { const cur = item.link ? "link" : (item.player ?? ""); return `<select data-k="${kind}" data-i="${i}" data-f="player">${opt("", cur, "tempo master")}${range(1, 6).map(n => opt(n, cur, "player " + n)).join("")}${opt("link", cur, "Ableton Link")}</select>`; };
 let tempoRules = null;
 
 function renderTempo(st) {
@@ -1019,7 +1053,7 @@ function renderTempo(st) {
   $("tempo-title").textContent = `Tempo to grandMA3 (${t.rules.speed.length + t.rules.action.length})`;
   setHtml($("speed-rows"), t.rules.speed.map((l, i) => `<tr>
     <td>Master 3.<input type="number" min="1" max="99" value="${l.master}" data-k="speed" data-i="${i}" data-f="master" style="width:4em"></td>
-    <td>${playerSel(i, "speed", l.player)}</td>
+    <td>${playerSel(i, "speed", l)}</td>
     <td><select data-k="speed" data-i="${i}" data-f="factor">${[0.25, 0.5, 1, 2, 4].map(f => opt(f, l.factor, "× " + f)).join("")}</select></td>
     <td><select data-k="speed" data-i="${i}" data-f="phase">${opt("off", l.phase)}${opt("phrase", l.phase, "every phrase")}</select></td>
     <td>${t.sent[l.master] != null ? t.sent[l.master].toFixed(2) + " BPM" : "&ndash;"}</td>
@@ -1028,7 +1062,7 @@ function renderTempo(st) {
     <td><select data-k="action" data-i="${i}" data-f="on">${Object.entries(triggers).map(([k, v]) => opt(k, a.on, v)).join("")}</select></td>
     <td><input type="number" min="101" max="498" value="${a.exec}" data-k="action" data-i="${i}" data-f="exec" style="width:5em"></td>
     <td><input type="number" min="1" placeholder="current" value="${a.page ?? ""}" data-k="action" data-i="${i}" data-f="page" style="width:6em"></td>
-    <td>${playerSel(i, "action", a.player)}</td>
+    <td>${playerSel(i, "action", a)}</td>
     <td><button data-del="action" data-i="${i}">Delete</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">No beat actions.</td></tr>`);
 }
 
@@ -1038,7 +1072,8 @@ $("tempo-box").onchange = e => {
   if (!k || !tempoRules) return;
   const rules = structuredClone(tempoRules), item = rules[k][i];
   const v = el.value;
-  if (f === "player" || f === "page") { if (v === "") delete item[f]; else item[f] = +v; }
+  if (f === "player" && v === "link") { delete item.player; item.link = true; }
+  else if (f === "player" || f === "page") { if (f === "player") delete item.link; if (v === "") delete item[f]; else item[f] = +v; }
   else if (f === "master" || f === "exec" || f === "factor") item[f] = +v;
   else item[f] = v;
   saveTempo(rules);
@@ -1724,6 +1759,8 @@ function renderModules(st) {
   const mo = st.modules;
   const sw = (id, on) => { $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on); };
   sw("cdj-on", mo.cdj); sw("midi-on", mo.midi);
+  sw("link-on", mo.link); sw("link-out", mo.link_output); sw("link-ss", mo.link_start_stop);
+  $("tempo-wrap").hidden = !(mo.cdj || mo.link);
   $("cdj-body").hidden = $("cdj-set").hidden = $("cdj-rec").hidden = $("cdj-sim").hidden = !mo.cdj;
   $("cdj-off-note").textContent = mo.cdj ? "" : "DJ Link is off: no network sockets, no timers, tempo link and timecode pause. Switch it on (top right) to find CDJs and mixers or to use the simulator. Boothmate remembers it.";
   $("midi-off-note").textContent = mo.midi ? "" : "Switched off: no MIDI thread, no port scanning. Mappings stay.";
@@ -1745,6 +1782,9 @@ const toggle = key => () => last && post("/api/modules", { [key]: !last.modules[
 $("cdj-on").onclick = toggle("cdj");
 $("midi-on").onclick = toggle("midi");
 $("keys-on").onclick = toggle("ma_keys");
+$("link-on").onclick = toggle("link");
+$("link-out").onclick = toggle("link_output");
+$("link-ss").onclick = toggle("link_start_stop");
 
 // Health: one entry per connection, shared by the status tab, the tab dots and the live view. -----
 const RANK = { off: 0, ok: 1, warn: 2, bad: 3 };
@@ -1789,25 +1829,32 @@ function health(st) {
   const cdevs = Object.values(cdj.devices), players = cdevs.filter(d => d.kind !== "mixer");
   const mas = cdj.master != null ? cdj.devices[cdj.master] : null;
   out.push(!st.modules.cdj
-    ? { key: "cdj", name: "DJ Link", tab: "cdj", level: "off", detail: "Switched off", hint: "Switch it on in the CDJs tab." }
+    ? { key: "cdj", name: "DJ Link", tab: "cdj", level: "off", detail: "Switched off", hint: "Switch it on in the CDJs & Link tab." }
     : cdj.error
       ? { key: "cdj", name: "DJ Link", tab: "cdj", level: "bad", detail: cdj.error, hint: "Is rekordbox or another DJ Link program running on this computer?" }
       : !cdevs.length
         ? { key: "cdj", name: "DJ Link", tab: "cdj", level: "warn", detail: "No players or mixers found", hint: "Connect this computer to the DJ Link switch or mixer." }
         : { key: "cdj", name: "DJ Link", tab: "cdj", level: "ok", detail: `${cdj.interface ? cdj.interface + " · " : ""}${players.length} player${players.length === 1 ? "" : "s"}${cdevs.length > players.length ? `, ${cdevs.length - players.length} mixer` : ""}${cdj.simulator ? " (simulator)" : ""}`,
             hint: mas ? `Tempo master: player ${mas.number}${mas.bpm != null ? `, ${mas.bpm.toFixed(2)} BPM` : ""}` : "No tempo master" });
+  const lk = st.link;
+  out.push(!st.modules.link
+    ? { key: "link", name: "Ableton Link", tab: "cdj", level: "off", detail: "Switched off", hint: "Switch it on in the CDJs & Link tab." }
+    : !lk.interfaces
+      ? { key: "link", name: "Ableton Link", tab: "cdj", level: "warn", detail: "No network interface", hint: "Connect this computer to a network." }
+      : { key: "link", name: "Ableton Link", tab: "cdj", level: "ok", detail: `${lk.bpm.toFixed(2)} BPM · ${lk.peers} other app${lk.peers === 1 ? "" : "s"}`,
+          hint: lk.sending != null ? `Sending player ${lk.sending}` : "Not sending" });
   const rules = t.rules.speed.length + t.rules.action.length;
   const tcText = tc.on ? (tc.streams.length ? `timecode ${tc.streams.length} stream${tc.streams.length > 1 ? "s" : ""}` : "timecode waiting") : "";
   const sent = Object.entries(t.sent).map(([k, v]) => `Speed 3.${k} = ${v.toFixed(2)} BPM`).join(" · ");
-  out.push(!st.modules.cdj
-    ? { key: "tempo", name: "Tempo & timecode", tab: "cdj", level: "off", detail: "Paused: DJ Link is off", hint: "" }
+  out.push(!st.modules.cdj && !st.modules.link
+    ? { key: "tempo", name: "Tempo & timecode", tab: "cdj", level: "off", detail: "Paused: DJ Link and Ableton Link are off", hint: "" }
     : tc.error
     ? { key: "tempo", name: "Tempo & timecode", tab: "cdj", level: "bad", detail: tc.error, hint: "Check [timecode] target in boothmate.toml." }
     : t.note && rules
       ? { key: "tempo", name: "Tempo & timecode", tab: "cdj", level: "warn", detail: t.note, hint: "" }
       : rules || tc.on
         ? { key: "tempo", name: "Tempo & timecode", tab: "cdj", level: "ok", detail: [sent || `${rules} rule${rules === 1 ? "" : "s"}`, tcText].filter(Boolean).join(" · "), hint: t.rules.action.length ? `${t.rules.action.length} beat actions` : "" }
-        : { key: "tempo", name: "Tempo & timecode", tab: "cdj", level: "off", detail: "Nothing linked", hint: "Speed masters, beat actions and timecode are set up in the CDJs tab." });
+        : { key: "tempo", name: "Tempo & timecode", tab: "cdj", level: "off", detail: "Nothing linked", hint: "Speed masters, beat actions and timecode are set up in the CDJs & Link tab." });
   return out;
 }
 
@@ -1837,7 +1884,7 @@ function renderDots(hs) {
   const by = k => hs.find(h => h.key === k).level;
   const set = (id, lv) => { $(id).className = "dot " + lv; };
   set("dot-status", worst(hs));
-  set("dot-cdj", worst(hs.filter(h => h.key === "cdj" || h.key === "tempo")));
+  set("dot-cdj", worst(hs.filter(h => h.key === "cdj" || h.key === "tempo" || h.key === "link")));
   set("dot-mapping", by("midi"));
   set("dot-ma3", worst(hs.filter(h => h.key === "ma3" || h.key === "oscin" || h.key === "setup")));
 }

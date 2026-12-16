@@ -114,6 +114,7 @@ pub struct State {
     pub midi: crate::midi::mapping::MidiState,
     pub cdj: crate::cdj::tracker::CdjState,
     pub tempo: crate::tempo::TempoState,
+    pub link: crate::link::LinkState,
     pub autopilot: crate::autopilot::AutopilotState,
     pub timecode: crate::timecode::TimecodeState,
     pub modules: Modules,
@@ -133,6 +134,12 @@ pub struct Modules {
     pub ma_keys: bool,
     /// Look up new Boothmate releases on GitHub (done by the web UI).
     pub update_check: bool,
+    /// Ableton Link: Boothmate joins the Link session.
+    pub link: bool,
+    /// The tempo master's tempo and beats go into the Link session.
+    pub link_output: bool,
+    /// The Link session starts and stops with the tempo master.
+    pub link_start_stop: bool,
 }
 
 impl Modules {
@@ -143,6 +150,9 @@ impl Modules {
             virtual_controller: c.midi.virtual_controller,
             ma_keys: c.ma.keys,
             update_check: c.updates.check,
+            link: c.link.enabled,
+            link_output: c.link.output,
+            link_start_stop: c.link.start_stop,
         }
     }
 }
