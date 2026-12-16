@@ -21,6 +21,8 @@ jobs:
       - run: scripts/check-captures.sh
       # Ableton Link against the official library (reference peer built from source).
       - run: scripts/link-interop.sh
+        env:
+          LINK_REQUIRE_V6: "1"
 
   package:
     needs: test

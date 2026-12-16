@@ -3,7 +3,7 @@
 //! declared sizes are validated against the datagram bounds, entry order is
 //! irrelevant, and missing entries leave fields at their defaults.
 
-use std::net::SocketAddrV4;
+use std::net::{Ipv6Addr, SocketAddrV4, SocketAddrV6};
 
 use crate::link::proto::ids::NodeId;
 use crate::link::proto::timing::{Beats, GhostTime, GhostTimeline, StartStopState, Tempo};
@@ -12,6 +12,7 @@ pub const KEY_TMLN: u32 = u32::from_be_bytes(*b"tmln");
 pub const KEY_SESS: u32 = u32::from_be_bytes(*b"sess");
 pub const KEY_STST: u32 = u32::from_be_bytes(*b"stst");
 pub const KEY_MEP4: u32 = u32::from_be_bytes(*b"mep4");
+pub const KEY_MEP6: u32 = u32::from_be_bytes(*b"mep6");
 pub const KEY_HOST_TIME: u32 = u32::from_be_bytes(*b"__ht");
 pub const KEY_GHOST_TIME: u32 = u32::from_be_bytes(*b"__gt");
 pub const KEY_PREV_GHOST_TIME: u32 = u32::from_be_bytes(*b"_pgt");
@@ -26,6 +27,8 @@ pub struct Payload {
     pub session: Option<NodeId>,
     pub start_stop: Option<StartStopState>,
     pub mep4: Option<SocketAddrV4>,
+    /// IPv6 measurement endpoint (Link 3.1+), without scope: the gateway supplies it.
+    pub mep6: Option<SocketAddrV6>,
     pub host_time: Option<i64>,
     pub ghost_time: Option<i64>,
     pub prev_ghost_time: Option<i64>,
@@ -70,6 +73,11 @@ impl Payload {
                     let ip = std::net::Ipv4Addr::new(v[0], v[1], v[2], v[3]);
                     let port = u16::from_be_bytes([v[4], v[5]]);
                     p.mep4 = Some(SocketAddrV4::new(ip, port));
+                }
+                (KEY_MEP6, 18) => {
+                    let ip = Ipv6Addr::from(<[u8; 16]>::try_from(&v[0..16]).unwrap());
+                    let port = u16::from_be_bytes([v[16], v[17]]);
+                    p.mep6 = Some(SocketAddrV6::new(ip, port, 0, 0));
                 }
                 (KEY_HOST_TIME, 8) => p.host_time = Some(read_i64(v)),
                 (KEY_GHOST_TIME, 8) => p.ghost_time = Some(read_i64(v)),
@@ -135,6 +143,23 @@ impl PayloadBuilder {
         self
     }
 
+    /// Link's EndpointV6: 16 address bytes, then the port.
+    pub fn mep6(mut self, ep: SocketAddrV6) -> Self {
+        let mut v = [0u8; 18];
+        v[0..16].copy_from_slice(&ep.ip().octets());
+        v[16..18].copy_from_slice(&ep.port().to_be_bytes());
+        self.entry(KEY_MEP6, &v);
+        self
+    }
+
+    /// The measurement endpoint of a gateway: mep4 or mep6.
+    pub fn mep(self, ep: std::net::SocketAddr) -> Self {
+        match ep {
+            std::net::SocketAddr::V4(a) => self.mep4(a),
+            std::net::SocketAddr::V6(a) => self.mep6(a),
+        }
+    }
+
     pub fn host_time(mut self, t: i64) -> Self {
         self.entry(KEY_HOST_TIME, &t.to_be_bytes());
         self
@@ -194,6 +219,10 @@ mod tests {
         assert_eq!(p.session, Some(id));
         assert_eq!(p.start_stop, Some(stst));
         assert_eq!(p.mep4, Some(mep));
+        let mep6 = SocketAddrV6::new("fe80::1:2:3:4".parse().unwrap(), 20999, 0, 0);
+        let bytes = PayloadBuilder::new().mep6(mep6).finish();
+        assert_eq!(bytes.len(), 8 + 18);
+        assert_eq!(Payload::parse(&bytes).unwrap().mep6, Some(mep6));
         let ptl = p.timeline.unwrap();
         assert_eq!(ptl.anchor_beat, tl.anchor_beat);
         assert_eq!(ptl.anchor_time, tl.anchor_time);

@@ -9,14 +9,14 @@
 //! all locking lives in this module so the discipline has a single home.
 
 use std::collections::{HashMap, HashSet};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::link::proto::clock;
-use crate::link::proto::gateway::Gateway;
+use crate::link::proto::gateway::{Gateway, GatewayId};
 use crate::link::proto::ids::{NodeId, SessionId};
 use crate::link::proto::msg::{self, DiscoveryKind};
 use crate::link::proto::payload::{Payload, PayloadBuilder};
@@ -53,7 +53,7 @@ pub(crate) struct ForeignSession {
 /// `other_sessions`.
 pub(crate) struct Peer {
     pub session_id: SessionId,
-    pub mep: Option<SocketAddrV4>,
+    pub mep: Option<SocketAddr>,
     pub expires: Instant,
 }
 
@@ -80,12 +80,12 @@ pub(crate) struct CoreState {
     pub transform: GhostTransform,
     /// Client-facing timeline.
     pub client_tl: HostTimeline,
-    pub peers: HashMap<(NodeId, Ipv4Addr), Peer>,
+    pub peers: HashMap<(NodeId, GatewayId), Peer>,
     /// Foreign sessions we have seen, kept until measurement failure or
     /// reset. The timeline is needed if this node joins the session; the
     /// transport state is retained for diagnostics but resets on join.
     pub other_sessions: HashMap<SessionId, ForeignSession>,
-    pub measurements: HashMap<SocketAddrV4, Measurement>,
+    pub measurements: HashMap<SocketAddr, Measurement>,
     /// Next periodic re-measurement of our own session (only when we are not
     /// the founder).
     pub next_own_measure: Option<Instant>,
@@ -210,7 +210,7 @@ impl CoreState {
     }
 
     /// Drop peers (BYEBYE, expiry, gateway close).
-    fn remove_peers(&mut self, keys: &[(NodeId, Ipv4Addr)]) {
+    fn remove_peers(&mut self, keys: &[(NodeId, GatewayId)]) {
         self.watch_membership(|core| {
             for key in keys {
                 core.peers.remove(key);
@@ -264,7 +264,7 @@ impl CoreState {
         session_id: SessionId,
         timeline: GhostTimeline,
         start_stop: StartStopState,
-        mep: Option<SocketAddrV4>,
+        mep: Option<SocketAddr>,
         gw: &Arc<Gateway>,
         now: Instant,
         host_now: HostTime,
@@ -299,7 +299,7 @@ impl CoreState {
     fn start_measurement(
         &mut self,
         gw: &Arc<Gateway>,
-        mep: SocketAddrV4,
+        mep: SocketAddr,
         sid: SessionId,
         now: Instant,
         actions: &mut Vec<Action>,
@@ -320,7 +320,7 @@ impl CoreState {
         );
         actions.push(Action::Measurement {
             gw: gw.clone(),
-            to: SocketAddr::V4(mep),
+            to: mep,
             bytes: ping_bytes(None),
         });
     }
@@ -381,7 +381,7 @@ impl CoreState {
     /// Prune peers whose advertised lifetime and the additional one-second
     /// expiry grace period have both elapsed.
     fn prune_peers(&mut self, now: Instant) {
-        let expired: Vec<(NodeId, Ipv4Addr)> = self
+        let expired: Vec<(NodeId, GatewayId)> = self
             .peers
             .iter()
             .filter(|(_, p)| now >= p.expires + PRUNE_PADDING)
@@ -406,7 +406,7 @@ impl CoreState {
                     m.deadline = now + PING_TIMEOUT;
                     actions.push(Action::Measurement {
                         gw,
-                        to: SocketAddr::V4(*ep),
+                        to: *ep,
                         bytes: ping_bytes(None),
                     });
                 }
@@ -438,7 +438,7 @@ impl CoreState {
             .max_by_key(|((node_id, _), _)| *node_id == sid)
             .map(|((_, gw_ip), p)| (p.mep.unwrap(), *gw_ip));
         let Some((mep, gw_ip)) = target else { return };
-        let Some(gw) = gws.iter().find(|g| g.ip == gw_ip) else {
+        let Some(gw) = gws.iter().find(|g| g.id() == gw_ip) else {
             return;
         };
         self.start_measurement(gw, mep, sid, now, actions);
@@ -464,13 +464,13 @@ impl CoreState {
         self.last_broadcast = Some(now);
     }
 
-    /// Full peer-state payload: tmln + sess + stst + mep4.
-    fn state_message(&self, kind: DiscoveryKind, mep: SocketAddrV4) -> Vec<u8> {
+    /// Full peer-state payload: tmln + sess + stst + mep4 or mep6.
+    fn state_message(&self, kind: DiscoveryKind, mep: SocketAddr) -> Vec<u8> {
         let payload = PayloadBuilder::new()
             .timeline(&self.session_tl)
             .session(self.session_id)
             .start_stop(&self.start_stop)
-            .mep4(mep)
+            .mep(mep)
             .finish();
         msg::encode_discovery(kind, PEER_TTL, self.node_id, &payload)
     }
@@ -540,7 +540,7 @@ pub struct DebugSnapshot {
 
 #[derive(Clone, Copy, Debug)]
 pub struct GatewayInfo {
-    pub ip: Ipv4Addr,
+    pub ip: std::net::IpAddr,
     pub measurement_port: u16,
 }
 
@@ -549,8 +549,8 @@ pub struct PeerInfo {
     pub node_id: NodeId,
     pub session_id: SessionId,
     /// The local interface this peer was seen on.
-    pub gateway: Ipv4Addr,
-    pub measurement_endpoint: Option<SocketAddrV4>,
+    pub gateway: GatewayId,
+    pub measurement_endpoint: Option<SocketAddr>,
     pub in_our_session: bool,
     pub expires_in_secs: f32,
 }
@@ -570,7 +570,7 @@ pub struct SessionInfo {
 
 pub(crate) struct Engine {
     core: Mutex<CoreState>,
-    gateways: Mutex<HashMap<Ipv4Addr, Arc<Gateway>>>,
+    gateways: Mutex<HashMap<GatewayId, Arc<Gateway>>>,
     enabled: AtomicBool,
     /// Bumped on every enable/disable; the housekeeping thread exits when it
     /// no longer matches the generation it was spawned with. Gateway threads
@@ -732,7 +732,7 @@ impl Engine {
             }
             match message.kind {
                 DiscoveryKind::ByeBye => {
-                    core.remove_peers(&[(message.sender, gw.ip)]);
+                    core.remove_peers(&[(message.sender, gw.id())]);
                 }
                 DiscoveryKind::Alive | DiscoveryKind::Response => {
                     // A state message without a session id is useless; the
@@ -740,13 +740,20 @@ impl Engine {
                     if let Some(session_id) = message.payload.session {
                         let timeline = message.payload.timeline.unwrap_or_default();
                         let start_stop = message.payload.start_stop.unwrap_or_default();
-                        let mep = message.payload.mep4;
+                        // The endpoint of this gateway's IP version (Link
+                        // rejects IPv6 endpoints on IPv4 gateways too).
+                        let mep = match gw.ip {
+                            std::net::IpAddr::V4(_) => message.payload.mep4.map(SocketAddr::V4),
+                            std::net::IpAddr::V6(_) => {
+                                message.payload.mep6.map(|a| gw.scoped(SocketAddr::V6(a)))
+                            }
+                        };
                         // A peer switching to another session can leave us
                         // alone just like a timeout, hence the
                         // membership watch around the upsert.
                         core.watch_membership(|core| {
                             core.peers.insert(
-                                (message.sender, gw.ip),
+                                (message.sender, gw.id()),
                                 Peer {
                                     session_id,
                                     mep,
@@ -813,7 +820,7 @@ impl Engine {
         let Ok(entries) = Payload::parse(payload) else {
             return;
         };
-        let SocketAddr::V4(src4) = src else { return };
+        let src4 = normalize(src);
         let now = Instant::now();
         let mut actions = Vec::new();
         {
@@ -872,11 +879,11 @@ impl Engine {
     /// Interface rescan: create gateways for new interfaces, tear down
     /// gateways whose interface disappeared.
     pub fn rescan(self: &Arc<Self>) {
-        let current: HashSet<Ipv4Addr> = crate::link::proto::gateway::usable_ipv4_addrs()
+        let current: HashSet<GatewayId> = crate::link::proto::gateway::usable_addrs()
             .into_iter()
             .collect();
-        let mut gone: Vec<Ipv4Addr> = Vec::new();
-        let missing: Vec<Ipv4Addr> = {
+        let mut gone: Vec<GatewayId> = Vec::new();
+        let missing: Vec<GatewayId> = {
             let mut map = self.gateways.lock().unwrap();
             map.retain(|ip, gw| {
                 let keep = current.contains(ip);
@@ -895,7 +902,7 @@ impl Engine {
         if !gone.is_empty() {
             let mut core = self.lock_core();
             for ip in &gone {
-                let keys: Vec<(NodeId, Ipv4Addr)> = core
+                let keys: Vec<(NodeId, GatewayId)> = core
                     .peers
                     .keys()
                     .filter(|(_, gw_ip)| gw_ip == ip)
@@ -1039,6 +1046,20 @@ fn housekeeping(weak: Weak<Engine>, generation: u64) {
         engine.tick();
         drop(engine);
         thread::sleep(TICK);
+    }
+}
+
+/// Measurement key of a socket address: IPv6 flow info dropped (the scope
+/// stays: link-local addresses are only unique per interface).
+fn normalize(a: SocketAddr) -> SocketAddr {
+    match a {
+        SocketAddr::V6(v6) => SocketAddr::V6(std::net::SocketAddrV6::new(
+            *v6.ip(),
+            v6.port(),
+            0,
+            v6.scope_id(),
+        )),
+        v4 => v4,
     }
 }
 
