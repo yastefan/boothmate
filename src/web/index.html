@@ -577,9 +577,11 @@
   .plugin-ver { font-size: 13px; }
   /* Status: signal flow. */
   .health { display: block; background: var(--panel); border: 2px solid #8a6528; border-radius: 3px; padding: 18px 16px; }
-  .flow { display: grid; grid-template-columns: minmax(0, 1fr) 130px minmax(0, 1.1fr) 150px minmax(0, 1fr); grid-template-rows: repeat(3, auto); gap: 10px 0; align-items: center; }
+  .flow { display: grid; grid-template-columns: minmax(0, 1fr) 140px minmax(0, 300px) 160px minmax(0, 1fr); grid-template-rows: repeat(3, auto); gap: 10px 0; align-items: center; }
   .fin { grid-column: 1; } .fw1 { grid-column: 2; } .fw2 { grid-column: 4; } .fout { grid-column: 5; }
-  .fcore { grid-column: 3; grid-row: 1 / 4; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 14px; border: 1px solid var(--accent); box-shadow: 0 0 0 3px #ffb54714; background: #17150f; border-radius: 3px; color: var(--text); text-decoration: none; }
+  /* Top and bottom wires leave their box near the inner edge, so they stay straight and still end on the Boothmate box. */
+  .fw1.r1, .fw2.r1 { align-self: end; margin-bottom: 2px; } .fw1.r3, .fw2.r3 { align-self: start; margin-top: 2px; }
+  .fcore { grid-column: 3; grid-row: 1 / 4; align-self: center; display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--accent); box-shadow: 0 0 0 3px #ffb54714; background: #17150f; border-radius: 3px; color: var(--text); text-decoration: none; }
   .fch { display: flex; align-items: center; gap: 10px; } .fch .logo svg { width: 32px; height: 32px; display: block; }
   .fch b { font: 700 13px var(--mono); letter-spacing: .16em; text-transform: uppercase; } .fch em { margin-left: auto; font: 600 11px var(--mono); font-style: normal; text-transform: uppercase; }
   .fcore table { font: 12px var(--mono); } .fcore td { padding: 3px 0; border-bottom: 0; border-top: 1px dashed #3a3422; color: var(--muted); } .fcore td:last-child { text-align: right; color: var(--text); overflow-wrap: anywhere; }
@@ -2033,10 +2035,10 @@ function signalFlow(st, hs) {
   const rows = [["Tempo", t.detail], ["Timecode", tc.on ? (tc.streams.length ? `Art-Net, ${tc.streams.length} stream${tc.streams.length > 1 ? "s" : ""}` : "on, waiting") : "off"],
     ["Page", st.page ?? "\u2013"], ["Web UI", (c.web_urls || [])[0] || "\u2013"]];
   let html = `<div class="flow">`;
-  ins.forEach(([h, l], i) => { html += `<div class="fin" style="grid-row:${i + 1}">${node(h)}</div><div class="fw1" style="grid-row:${i + 1}">${wire(h, l, "right")}</div>`; });
+  ins.forEach(([h, l], i) => { html += `<div class="fin" style="grid-row:${i + 1}">${node(h)}</div><div class="fw1 r${i + 1}" style="grid-row:${i + 1}">${wire(h, l, "right")}</div>`; });
   html += `<a class="fcore" href="#${t.tab}"><div class="fch"><span class="logo">${$("hdr-logo") ? $("hdr-logo").innerHTML : ""}</span><b>Boothmate</b><em class="lv-${t.level}">${LEVEL_TEXT[t.level]}</em></div>
     <table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join("")}</table></a>`;
-  outs.forEach(([h, l, d], i) => { html += `<div class="fw2" style="grid-row:${i + 1}">${wire(h, l, d)}</div><div class="fout" style="grid-row:${i + 1}">${node(h)}</div>`; });
+  outs.forEach(([h, l, d], i) => { html += `<div class="fw2 r${i + 1}" style="grid-row:${i + 1}">${wire(h, l, d)}</div><div class="fout" style="grid-row:${i + 1}">${node(h)}</div>`; });
   return html + `</div>`;
 }
 
