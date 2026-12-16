@@ -158,9 +158,9 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
             .collect::<Vec<_>>()
             .join(", ")
     ));
-    let (mut saved_rev, mut sent_disabled) = {
+    let (mut saved_rev, mut sent_disabled, mut reconnect) = {
         let st = app.state.lock().unwrap();
-        (st.midi.rev, st.midi.disabled.clone())
+        (st.midi.rev, st.midi.disabled.clone(), st.midi.reconnect)
     };
 
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
@@ -227,10 +227,20 @@ async fn run_on(app: Arc<App>, test_rx: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
             _ = tick.tick() => {}
             _ = blink.tick(), if blinking => {}
         }
-        let (rev, disabled) = {
+        let (rev, disabled, want_reconnect) = {
             let st = app.state.lock().unwrap();
-            (st.midi.rev, st.midi.disabled.clone())
+            (st.midi.rev, st.midi.disabled.clone(), st.midi.reconnect)
         };
+        if want_reconnect != reconnect {
+            reconnect = want_reconnect;
+            let _ = cmd.send(ports::Cmd::Reconnect);
+            // Reopened outputs send everything again anyway; this also covers the virtual port
+            // and the test controller.
+            for d in devices.values_mut() {
+                d.sent.clear();
+            }
+            app.update(|st| st.midi.error = None);
+        }
         if disabled != sent_disabled {
             let _ = cmd.send(ports::Cmd::SetDisabled(disabled.clone()));
             sent_disabled = disabled;

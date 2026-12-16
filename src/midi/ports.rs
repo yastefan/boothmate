@@ -1,5 +1,9 @@
 //! MIDI ports (midir) on a thread of their own: finds controllers, pairs each input with its
 //! output, reconnects after unplugging, and on macOS offers a virtual "Boothmate" port pair.
+//!
+//! Hot-plug: Windows and Linux report the current ports on every scan. CoreMIDI only updates a
+//! program's port list while the run loop of the thread that created its first MIDI client
+//! runs, so on macOS a thread of its own creates that client and runs the loop (see `macos`).
 
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::collections::BTreeMap;
@@ -17,6 +21,11 @@ pub enum Cmd {
     Send { port: String, bytes: Vec<u8> },
     /// Ports switched off in the UI: closed and not opened again until switched back on.
     SetDisabled(Vec<String>),
+    /// Close every controller port and open them again (the "Reconnect" button).
+    Reconnect,
+    /// The system's MIDI setup changed (macOS): scan now instead of at the next tick.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Rescan,
 }
 
 /// An input port and whether Boothmate uses it.
@@ -60,6 +69,8 @@ struct Port {
 
 pub fn spawn(opts: Options, events: UnboundedSender<Event>) -> mpsc::Sender<Cmd> {
     let (tx, rx) = mpsc::channel();
+    #[cfg(target_os = "macos")]
+    macos::watch(tx.clone());
     std::thread::Builder::new()
         .name("midi".into())
         .spawn(move || run(opts, events, rx))
@@ -104,7 +115,15 @@ fn run(mut opts: Options, events: UnboundedSender<Event>, rx: mpsc::Receiver<Cmd
                 Ok(Cmd::Send { port, bytes }) => {
                     if let Some(out) = ports.get_mut(&port).and_then(|p| p.output.as_mut()) {
                         if let Err(e) = out.send(&bytes) {
-                            crate::log::debug(&format!("midi: send to {port} failed: {e}"));
+                            // Unplugged and plugged in again between two scans: the name never
+                            // went away, but the connection is dead. Open it again.
+                            crate::log::info(&format!(
+                                "MIDI: send to {port} failed ({e}), opening it again"
+                            ));
+                            if port != VIRTUAL {
+                                ports.remove(&port);
+                                break;
+                            }
                         }
                     }
                 }
@@ -113,6 +132,13 @@ fn run(mut opts: Options, events: UnboundedSender<Event>, rx: mpsc::Receiver<Cmd
                     // Scan now, so the switch shows at once.
                     break;
                 }
+                Ok(Cmd::Reconnect) => {
+                    let n = ports.keys().filter(|n| *n != VIRTUAL).count();
+                    ports.retain(|name, _| name == VIRTUAL);
+                    crate::log::info(&format!("MIDI: reconnecting ({n} ports closed)"));
+                    break;
+                }
+                Ok(Cmd::Rescan) => break,
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
             }
@@ -342,6 +368,76 @@ fn open_virtual(ports: &mut BTreeMap<String, Port>, events: &UnboundedSender<Eve
 fn open_virtual(_: &mut BTreeMap<String, Port>, _: &UnboundedSender<Event>) -> bool {
     // Windows has no virtual MIDI ports without a driver such as loopMIDI.
     false
+}
+
+/// CoreMIDI hot-plug on macOS. The first MIDI client of the process must be created on a
+/// thread whose run loop runs, or the port list stays as it was at the first scan. This
+/// thread creates it before the port thread touches MIDI, runs the loop for good (also while
+/// MIDI is switched off, since the first client cannot move), and asks the current port thread
+/// to scan when a device comes or goes.
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::Cmd;
+    use std::sync::{mpsc, Mutex, Once};
+    use std::time::Duration;
+
+    /// The port thread that gets `Cmd::Rescan` (replaced when MIDI is switched off and on).
+    static SINK: Mutex<Option<mpsc::Sender<Cmd>>> = Mutex::new(None);
+    static START: Once = Once::new();
+
+    pub fn watch(tx: mpsc::Sender<Cmd>) {
+        *SINK.lock().unwrap() = Some(tx);
+        START.call_once(|| {
+            let (ready_tx, ready_rx) = mpsc::channel();
+            let spawned = std::thread::Builder::new()
+                .name("coremidi".into())
+                .spawn(move || run(ready_tx));
+            if spawned.is_ok() {
+                // Wait until the client exists, so it is the first one of the process.
+                let _ = ready_rx.recv_timeout(Duration::from_secs(2));
+            }
+        });
+    }
+
+    fn run(ready: mpsc::Sender<()>) {
+        use coremidi::Notification;
+        use core_foundation::runloop::{kCFRunLoopDefaultMode, CFRunLoop};
+        let client = coremidi::Client::new_with_notifications(
+            &format!("{} watch", super::CLIENT),
+            |n: &Notification| {
+                if matches!(
+                    n,
+                    Notification::SetupChanged
+                        | Notification::ObjectAdded(_)
+                        | Notification::ObjectRemoved(_)
+                ) {
+                    if let Some(tx) = SINK.lock().unwrap().as_ref() {
+                        let _ = tx.send(Cmd::Rescan);
+                    }
+                }
+            },
+        );
+        let _ = ready.send(());
+        let _client = match client {
+            Ok(c) => c,
+            Err(e) => {
+                crate::log::warn(&format!(
+                    "MIDI: no CoreMIDI notifications ({e}): new controllers need a restart"
+                ));
+                return;
+            }
+        };
+        loop {
+            // SAFETY: reading an immutable CoreFoundation constant.
+            let mode = unsafe { kCFRunLoopDefaultMode };
+            let start = std::time::Instant::now();
+            CFRunLoop::run_in_mode(mode, Duration::from_secs(60), false);
+            // Returns at once if the loop has nothing to run: don't spin.
+            if start.elapsed() < Duration::from_millis(100) {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+    }
 }
 
 #[cfg(test)]

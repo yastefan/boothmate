@@ -58,6 +58,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/midi/mapping", post(edit_mapping))
         .route("/api/midi/test", post(test_midi))
         .route("/api/midi/port", post(set_port))
+        .route("/api/midi/reconnect", post(reconnect_midi))
         .route("/api/midi/colors", post(set_colors))
         .route("/api/midi/keys", post(set_keys))
         .route("/api/midi/presets", get(list_presets))
@@ -440,6 +441,12 @@ async fn set_port(Ax(app): Ax<Arc<App>>, Json(r): Json<PortReq>) -> impl IntoRes
             )
         }
     }
+}
+
+/// Closes and reopens every MIDI controller and sends all LEDs, faders and rings again.
+async fn reconnect_midi(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
+    app.update(|st| st.midi.reconnect += 1);
+    (StatusCode::OK, "ok".to_string())
 }
 
 async fn list_presets(Ax(app): Ax<Arc<App>>) -> impl IntoResponse {
