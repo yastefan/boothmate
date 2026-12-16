@@ -1,0 +1,250 @@
+# Boothmate mapping preset, written by Boothmate.
+
+name = "MidiFighter Spectra"
+device = "Midi Fighter Spectra"
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 36 ch 3"
+kind = "button"
+exec = 101
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 36
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 37 ch 3"
+kind = "button"
+exec = 102
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 37
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 38 ch 3"
+kind = "button"
+exec = 103
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 38
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 39 ch 3"
+kind = "button"
+exec = 104
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 39
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 40 ch 3"
+kind = "button"
+exec = 201
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 40
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 41 ch 3"
+kind = "button"
+exec = 202
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 41
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 42 ch 3"
+kind = "button"
+exec = 203
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 42
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 43 ch 3"
+kind = "button"
+exec = 204
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 43
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 44 ch 3"
+kind = "button"
+exec = 301
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 44
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 45 ch 3"
+kind = "button"
+exec = 302
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 45
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 46 ch 3"
+kind = "button"
+exec = 303
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 46
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 47 ch 3"
+kind = "button"
+exec = 304
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 47
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 48 ch 3"
+kind = "button"
+exec = 401
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 48
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 49 ch 3"
+kind = "button"
+exec = 402
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 49
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 50 ch 3"
+kind = "button"
+exec = 403
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 50
+
+[[mapping]]
+device = "Midi Fighter Spectra"
+control = "Note 51 ch 3"
+kind = "button"
+exec = 404
+color_led = true
+
+[mapping.midi]
+type = "note"
+channel = 3
+number = 51
+
+[[colors]]
+color = "#ff2600"
+on = 13
+dim = 19
+
+[[colors]]
+color = "#fec700"
+on = 25
+dim = 31
+
+[[colors]]
+color = "#b1dd8c"
+on = 37
+dim = 43
+
+[[colors]]
+color = "#4f7a28"
+on = 49
+dim = 55
+
+[[colors]]
+color = "#00f900"
+on = 61
+dim = 67
+
+[[colors]]
+color = "#00c7fc"
+on = 73
+dim = 79
+
+[[colors]]
+color = "#0433ff"
+on = 85
+dim = 91
+
+[[colors]]
+color = "#874efe"
+on = 97
+dim = 103
+
+[[colors]]
+color = "#d357fe"
+on = 109
+dim = 115
+
+[[colors]]
+color = "none"
+on = 25
+dim = 31
+
+[keys]
+enabled = true
+led = 126
