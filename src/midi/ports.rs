@@ -400,8 +400,8 @@ mod macos {
     }
 
     fn run(ready: mpsc::Sender<()>) {
-        use coremidi::Notification;
         use core_foundation::runloop::{kCFRunLoopDefaultMode, CFRunLoop};
+        use coremidi::Notification;
         let client = coremidi::Client::new_with_notifications(
             &format!("{} watch", super::CLIENT),
             |n: &Notification| {
