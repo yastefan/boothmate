@@ -794,7 +794,17 @@ let last = null;
 // Only touch the DOM when the content changed, so clicks and open menus survive updates.
 // Track timelines are put back at once, so the page never gets shorter for a moment (that made
 // the page jump while scrolling when the players update many times a second).
-const setHtml = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; el.querySelectorAll("[data-tl]").forEach(mountTl); } };
+// A focused field inside is found again after the update and keeps its focus and typed value, so
+// stepping a value with the arrow keys (each step saves and redraws the row) can go on.
+const FOCUS_KEYS = ["id", "data-i", "data-f", "data-k", "data-ci", "data-cf"];
+const setHtml = (el, html) => {
+  if (el._html === html) return;
+  const a = document.activeElement, keep = a && a !== el && el.contains(a) && a.matches("input, select") &&
+    FOCUS_KEYS.filter(k => a.hasAttribute(k)).map(k => `[${k}="${CSS.escape(a.getAttribute(k))}"]`).join("");
+  el._html = html; el.innerHTML = html; el.querySelectorAll("[data-tl]").forEach(mountTl);
+  const b = keep && el.querySelector(a.tagName.toLowerCase() + keep);
+  if (b) { if (b.type !== "checkbox") b.value = a.value; b.focus({ preventScroll: true }); }
+};
 
 function fader(v) {
   if (v == null) return "";
@@ -1614,6 +1624,19 @@ function fbAddr(x, i) {
   </div>`;
 }
 
+// Number fields: arrow up/down step by 1 (the browser does that), with Shift by 10.
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (!e.shiftKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || !(t instanceof HTMLInputElement) || t.type !== "number") return;
+  e.preventDefault();
+  const min = t.min === "" ? -Infinity : +t.min, max = t.max === "" ? Infinity : +t.max;
+  const cur = t.value === "" ? (Number.isFinite(min) ? min : 0) : +t.value;
+  const v = Math.max(min, Math.min(max, cur + (e.key === "ArrowUp" ? 10 : -10)));
+  if (String(v) === t.value) return;
+  t.value = v;
+  t.dispatchEvent(new Event("input", { bubbles: true }));
+  t.dispatchEvent(new Event("change", { bubbles: true }));
+});
 $("maps").onchange = e => {
   const s = e.target, i = +s.dataset.i, f = s.dataset.f;
   if (s.dataset.sel != null) return; // see onclick
