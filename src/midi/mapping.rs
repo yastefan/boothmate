@@ -387,6 +387,9 @@ pub struct MidiState {
     pub pickup: BTreeMap<(String, String), Pickup>,
     /// Bumped when the mappings change (they are saved then).
     pub rev: u64,
+    /// Bumped by the "Reconnect" button: reopen all ports and send all feedback again.
+    #[serde(skip)]
+    pub reconnect: u64,
     pub error: Option<String>,
 }
 

@@ -33,6 +33,9 @@ png = "0.18"
 
 # Dock icon while the window is open (no .app bundle, Boothmate runs from the stick).
 [target.'cfg(target_os = "macos")'.dependencies]
+# CoreMIDI notifications for controllers plugged in while Boothmate runs (midir uses these too).
+coremidi = "0.9"
+core-foundation = "0.10"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }

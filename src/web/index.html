@@ -298,7 +298,8 @@
   .mnav { position: sticky; top: 76px; padding: 12px 10px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; }
   @media (max-width: 900px) { .mnav { position: static; max-height: none; } }
   #detail { scroll-margin-top: 80px; }
-  .mnav .navhead { margin: 0 6px 8px; }
+  .mnav .navhead { margin: 0 6px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mnav .navhead .navbtn { min-height: 24px; padding: 0 8px; font-size: 12px; }
   .mnav h2, .mnav h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 0; }
   .navsec { border-top: 1px solid var(--line); margin-top: 12px; padding: 12px 6px 0; }
   .navsec h3 { margin-bottom: 2px; }
@@ -549,7 +550,7 @@ Boothmate</h1>
   <section data-panel="mapping" class="stack">
     <div class="mapgrid">
       <aside class="card set mnav">
-        <div class="navhead"><h2>Controllers</h2></div>
+        <div class="navhead"><h2>Controllers</h2><button id="midi-reconnect" class="navbtn" title="Close and reopen all MIDI controllers and send all LEDs, faders and rings again. New controllers are found by themselves; use this if one does not react or its LEDs stay dark.">↻ Reconnect</button></div>
         <p class="muted note" id="midi-off-note"></p>
         <div id="ports" class="tree"></div>
         <div class="navsec">
@@ -1507,6 +1508,7 @@ function renderPorts(st) {
   }
   setHtml($("ports"), html);
 }
+$("midi-reconnect").onclick = () => post("/api/midi/reconnect", {});
 $("ports").onclick = e => {
   const b = e.target.closest("button.switch");
   if (b) {
@@ -1696,6 +1698,7 @@ function renderModules(st) {
   $("cdj-body").hidden = $("cdj-set").hidden = $("cdj-rec").hidden = $("cdj-sim").hidden = !mo.cdj;
   $("cdj-off-note").textContent = mo.cdj ? "" : "DJ Link is off: no network sockets, no timers, tempo link and timecode pause. Switch it on (top right) to find CDJs and mixers or to use the simulator. Boothmate remembers it.";
   $("midi-off-note").textContent = mo.midi ? "" : "Switched off: no MIDI thread, no port scanning. Mappings stay.";
+  $("midi-reconnect").hidden = !mo.midi;
   $("midi-settings").hidden = !mo.midi;
   $("ports").hidden = !mo.midi;
   $("vc-box").hidden = !(mo.midi && mo.virtual_controller);
