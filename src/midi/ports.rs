@@ -56,10 +56,13 @@ pub enum Event {
 pub struct Options {
     pub virtual_port: bool,
     pub ignore: Vec<String>,
-    /// Exact port names not to open (switched off in the UI).
+    /// Port names or profile ids not to open (switched off in the UI).
     pub disabled: Vec<String>,
     /// Port name patterns from device profiles, used to pair inputs with outputs.
     pub patterns: Vec<String>,
+    /// Profile ids with their port name patterns, in profile order: a switched-off profile id
+    /// keeps every port of that profile closed, also one plugged in later.
+    pub profiles: Vec<(String, Vec<String>)>,
 }
 
 struct Port {
@@ -184,7 +187,15 @@ fn pair<'a>(opts: &Options, input: &str, outputs: &'a [String]) -> Option<&'a St
 }
 
 fn disabled(opts: &Options, name: &str) -> bool {
-    opts.disabled.iter().any(|d| d == name)
+    if opts.disabled.iter().any(|d| d == name) {
+        return true;
+    }
+    // The first profile that matches the port is its profile (as in `profile_for`).
+    let l = name.to_lowercase();
+    opts.profiles
+        .iter()
+        .find(|(_, pats)| pats.iter().any(|p| l.contains(&p.to_lowercase())))
+        .is_some_and(|(id, _)| opts.disabled.iter().any(|d| d == id))
 }
 
 /// Opens new inputs, closes unplugged and switched-off ones, and returns every input found.
@@ -449,8 +460,12 @@ mod tests {
         let opts = Options {
             virtual_port: false,
             ignore: vec!["IAC".into()],
-            disabled: vec!["X-Touch".into()],
+            disabled: vec!["X-Touch".into(), "apc".into()],
             patterns: vec!["APC mini mk2".into()],
+            profiles: vec![
+                ("apc".into(), vec!["APC mini mk2".into()]),
+                ("mcu".into(), vec!["MCU".into()]),
+            ],
         };
         let outs = vec![
             "MIDIOUT2 (APC mini mk2)".to_string(),
@@ -470,5 +485,7 @@ mod tests {
         assert!(ignored(&opts, "IAC Driver Bus 1"));
         assert!(ignored(&opts, "Boothmate"));
         assert!(disabled(&opts, "X-Touch") && !disabled(&opts, "X-Touch Ext"));
+        // A switched-off profile id covers its ports.
+        assert!(disabled(&opts, "MIDIIN2 (APC mini mk2)") && !disabled(&opts, "MCU Pro"));
     }
 }

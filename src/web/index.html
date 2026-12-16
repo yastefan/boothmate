@@ -26,7 +26,14 @@
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; min-height: 118px; transition: border-color .1s; }
   .tile.on { border-color: var(--ok); }
   .tile.paused { border-color: var(--warn); }
-  .tile.pressed { box-shadow: inset 0 0 0 2px var(--text); }
+  .tile.pressed { --ring: inset 0 0 0 2px var(--text); }
+  /* Just moved on a MIDI controller: an amber ring with a glow that fades out (see hotTile). The
+     ring sits on top of the pressed / clicked rings, which stay as --ring. */
+  @property --hc { syntax: "<color>"; inherits: false; initial-value: transparent; }
+  @property --hg { syntax: "<color>"; inherits: false; initial-value: transparent; }
+  .tile { box-shadow: 0 0 0 2px var(--hc), 0 0 18px 3px var(--hg), var(--ring, 0 0 transparent); }
+  .tile.hot { animation: tilehot 1.6s ease-in forwards; }
+  @keyframes tilehot { 0%, 55% { --hc: var(--accent); --hg: rgba(255, 181, 71, .6); } 100% { --hc: transparent; --hg: transparent; } }
   .swatch { height: 6px; flex: none; background: var(--line); }
   .body { padding: 8px 10px; flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .top { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -160,7 +167,7 @@
   .cardhead .right { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .card > :last-child { margin-bottom: 0; }
   /* Settings cards: darker, with an accent edge, so they never look like the content below them. */
-  .card.set { background: #18161a; border-color: #2d2932; border-left: 3px solid #93713d; }
+  .card.set { background: #18161a; border: 2px solid #93713d; }
   .card.set .cardhead h2::before { content: "\2699\FE0E"; margin-right: 7px; color: #bf9f6f; font-size: 13px; }
   .note:empty { display: none; }
   .setcols { display: flex; flex-wrap: wrap; gap: 16px 32px; }
@@ -197,7 +204,7 @@
   table.sortable th.asc::after { content: "\25B2"; opacity: .9; font-size: 10px; }
   table.sortable th.desc::after { content: "\25BC"; opacity: .9; font-size: 10px; }
   table.sortable th.asc, table.sortable th.desc { color: var(--text); }
-  #maps tr.hot td { background: #30263e; }
+  #maps tr.hot td { background: #3a2e16; }
   #maps tr.ghead td { background: #221f27; border-bottom-color: #3d3843; padding-top: 7px; padding-bottom: 7px; }
   #maps tr.ghead .gname { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
   #maps tr.ghead .gname b { color: var(--text); }
@@ -207,7 +214,7 @@
   #maps tr.ghead .ghot { margin-left: 10px; font-size: 12px; color: #ffd79c; }
   #maps tr.ksub td { padding: 8px 8px 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; border-bottom-color: #2c2930; }
   #maps .ename { color: var(--muted); margin-left: 6px; font-size: 12px; }
-  #maps tr.sel td { background: #28232f; } #maps tr.sel.hot td { background: #3b2f4d; }
+  #maps tr.sel td { background: #28232f; } #maps tr.sel.hot td { background: #45361a; }
   .selcol { width: 28px; } .selcol input { margin: 0; }
   .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; margin-bottom: 8px; background: #26202e; border: 1px solid #7a5e34; border-radius: 8px; }
   .bulk[hidden] { display: none; }
@@ -217,7 +224,7 @@
   .coltab input[type=number] { width: 4em; }
   .grp { display: flex; align-items: center; gap: 6px; color: var(--muted); }
   .pickwait { font-size: 11px; color: var(--warn); margin-left: 6px; white-space: nowrap; }
-  #maps tr.hot td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  #maps tr.hot td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
   #maps tr.hot { animation: hot .6s ease-out; }
   @keyframes hot { from { filter: brightness(1.8); } }
   .hotval { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -316,6 +323,8 @@
   .node .cnt { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; display: flex; gap: 2px; align-items: center; }
   .node.l1 .nm { font-weight: 600; }
   .node.l1.off .nm { color: var(--muted); font-weight: 500; }
+  .node button.switch { flex: none; }
+  .node .nm .away { color: var(--muted); font-weight: 500; font-size: 12px; }
   .node.l2 { padding-left: 42px; color: #d5d0c6; position: relative; min-height: 30px; }
   .node.l2::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; border-left: 2px solid #393441; }
   .node.l2.empty { color: var(--muted); font-size: 12px; cursor: default; }
@@ -346,7 +355,7 @@
   .bdg.dim { background: var(--line); color: var(--muted); }
   .bdg.hot { background: var(--accent); color: var(--on-accent); }
   .exec-bar .tile[data-exec]:not(.slot) { cursor: pointer; }
-  .tile.focus { box-shadow: 0 0 0 2px #f0b429; }
+  .tile.focus { --ring: 0 0 0 2px #f0b429; }
   /* Mapping list as a tree: controller, then buttons / faders / encoders, then the controls. */
   #maps tr.ghead td { background: #27232c; padding-top: 9px; padding-bottom: 9px; }
   #maps tr.ghead .gname b { font-size: 14px; }
@@ -461,7 +470,7 @@
   .cdj.master { box-shadow: inset 0 0 0 1px var(--accent); border-color: var(--accent); }
   .lv-main { border-color: var(--accent); } .lv-tag { background: var(--accent); }
   .beats i.on.down, .lv-beats .b4 i.on.down { background: #ffd08a; }
-  .tile.focus { box-shadow: 0 0 0 2px var(--focus); }
+  .tile.focus { --ring: 0 0 0 2px var(--focus); }
   #maps tr.focus td { background: #241f33; } #maps tr.focus.hot td { background: #2c2540; }
   #maps tr.focus td:first-child { box-shadow: inset 3px 0 0 var(--focus); }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 16px 0; padding: 14px 2px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
@@ -836,8 +845,19 @@ function knob(v) {
   return `<div class="knobval"><b style="background:conic-gradient(var(--accent) ${p * 3.6}deg, #0c0d10 0)"></b>${v.toFixed(1)}</div>`;
 }
 
+// When the last MIDI input changed: the tile it moved glows for a moment (.tile.hot). The bar is
+// drawn again on every update, so the animation is started where it was (negative delay).
+const HOT_MS = 1600;
+let hotSig, hotAt = 0;
+function hotTick(li) {
+  const sig = li ? JSON.stringify(li) : "";
+  if (hotSig !== undefined && sig && sig !== hotSig) hotAt = Date.now();
+  hotSig = sig;
+}
+
 function tile({ top, right, name, cue, color, seq, value, exec, maps, row }) {
   const cls = ["tile"];
+  let style = "";
   if (row) cls.push("row" + row);
   if (seq) { if (seq.playback === "on") cls.push("on"); if (seq.playback === "paused") cls.push("paused"); if (seq.pressed) cls.push("pressed"); }
   if (exec != null && picking()) cls.push("pick");
@@ -851,7 +871,12 @@ function tile({ top, right, name, cue, color, seq, value, exec, maps, row }) {
     const tip = list.map(m => `${last ? deviceName(last, m.device) : m.device}: ${m.control}${m.page == null ? "" : ` (page ${m.page})`}`).join("\n");
     return `<span class="bdg${hot ? " hot" : list.every(m => m.page != null) ? " dim" : ""}" title="${esc(tip)}">${k[0].toUpperCase()}</span>`;
   }).join("");
-  return `<div class="${cls.join(" ")}"${exec != null ? ` data-exec="${exec}"` : ""}>
+  const since = Date.now() - hotAt;
+  if (since < HOT_MS && li && (maps || []).some(m => li.device === m.device && li.control === m.control)) {
+    cls.push("hot");
+    style = ` style="animation-delay:-${since}ms"`;
+  }
+  return `<div class="${cls.join(" ")}"${exec != null ? ` data-exec="${exec}"` : ""}${style}>
     <div class="swatch" style="${color ? `background:${esc(color)}` : ""}"></div>
     <div class="body">
       <div class="top"><span>${esc(top)}</span><span>${esc(right)}</span></div>
@@ -895,6 +920,7 @@ function seqState(s) {
 
 function render(st) {
   last = st;
+  hotTick(st.midi.last_input);
   noteHeads(st);
   const c = st.connections;
   $("page-text").textContent = st.page != null ? `Page ${st.page}` : "";
@@ -1539,8 +1565,11 @@ function renderPorts(st) {
   for (const id of new Set([...m.mappings.map(x => x.device), ...Object.keys(m.colors)])) {
     if (id === "test" || seen.has(id)) continue;
     seen.add(id);
-    devInfo.set(id, `<span class="chip warn">not connected, Boothmate looks every 2 seconds</span>`);
-    ctls.push({ id, name: id, level: "bad", on: true, title: "Not connected. Boothmate looks for it every 2 seconds." });
+    // It can be switched off while it is away: then it stays grey, and off when it comes back.
+    const on = !m.disabled.includes(id);
+    devInfo.set(id, on ? `<span class="chip warn">not connected, Boothmate looks every 2 seconds</span>` : `<span class="chip dim">switched off, not connected</span>`);
+    ctls.push({ id, name: id, away: true, level: on ? "bad" : "off", on, attr: `data-port="${esc(id)}" data-on="${on ? 1 : 0}"`,
+      title: on ? "Not connected. Boothmate looks for it every 2 seconds. Switch it off if you don't use it now." : "Switched off and not connected." });
   }
   const vc = st.modules.virtual_controller;
   devInfo.set("test", `<span class="chip dim">8 buttons, 8 motor faders, 4 encoders on this page</span>`);
@@ -1552,7 +1581,7 @@ function renderPorts(st) {
     const n = count(c.id), closed = navClosed.has(c.id);
     const sw = c.attr ? `<button class="switch${c.on ? " on" : ""}" ${c.attr} title="${c.on ? "In use: click to switch off" : "Off: click to use"}"></button>` : "";
     html += node(`l1${c.on ? "" : " off"}${closed ? " closed" : ""}${nav.dev === c.id && !nav.view ? " sel" : ""}`, `data-nav="${esc(c.id)}" title="${esc(c.title)}"`,
-      `<button class="chev" data-navfold="${esc(c.id)}" title="Fold or unfold">▾</button><span class="dot ${c.level}"></span><span class="nm">${esc(c.name)}</span><span class="cnt">${n || ""}</span>${sw}`);
+      `<button class="chev" data-navfold="${esc(c.id)}" title="Fold or unfold">▾</button><span class="dot ${c.level}"></span><span class="nm">${esc(c.name)}${c.away ? `<span class="away"> · not connected</span>` : ""}</span><span class="cnt">${n || ""}</span>${sw}`);
     if (closed) continue;
     const sub = (view, label, cnt) => node(`l2${nav.dev === c.id && nav.view === view ? " sel" : ""}`, `data-nav="${esc(c.id)}" data-view="${view}"`, `<span class="nm">${label}</span><span class="cnt">${cnt}</span>`);
     for (const k of kinds) { const kn = m.mappings.filter(x => x.device === c.id && x.kind === k).length; if (kn) html += sub(k, KIND_TITLE[k], kn); }
@@ -1820,8 +1849,11 @@ function health(st) {
   out.push({ key: "oscout", name: "OSC to grandMA3", tab: "ma3", level: "off", detail: c.osc_send || "–", hint: "Keys and faders go here: an OSC line with Receive = Yes. Not checked." });
   const devs = m.devices.filter(d => d.port !== "test");
   const known = id => id === "test" || m.devices.some(d => d.id === id || d.name === id || d.port === id)
-    || m.ports.some(p => !p.enabled && (portId(p) === id || p.port === id || p.name === id));
+    || m.ports.some(p => !p.enabled && (portId(p) === id || p.port === id || p.name === id))
+    || m.disabled.includes(id);
   const missing = [...new Set(m.mappings.map(x => x.device).filter(id => !known(id)))];
+  // Switched off while not plugged in.
+  const away = [...new Set(m.mappings.map(x => x.device))].filter(id => m.disabled.includes(id) && !m.ports.some(p => portId(p) === id || p.port === id));
   out.push(!st.modules.midi
     ? { key: "midi", name: "MIDI", tab: "mapping", level: "off", detail: "Switched off", hint: `${m.mappings.length} mappings kept` }
     : missing.length
@@ -1830,7 +1862,7 @@ function health(st) {
       ? { key: "midi", name: "MIDI", tab: "mapping", level: "warn", detail: m.error, hint: "" }
       : devs.length
         ? { key: "midi", name: "MIDI", tab: "mapping", level: "ok", detail: devs.map(d => d.name).join(", "), hint: `${m.mappings.length} mappings` + (m.ports.some(p => !p.enabled) ? ` · ${m.ports.filter(p => !p.enabled).length} controller(s) switched off` : "") }
-        : { key: "midi", name: "MIDI", tab: "mapping", level: "off", detail: "No controller connected", hint: m.mappings.length ? `${m.mappings.length} mappings (test controller)` : "Nothing mapped yet" });
+        : { key: "midi", name: "MIDI", tab: "mapping", level: "off", detail: "No controller connected", hint: away.length ? `${away.join(", ")} switched off · ${m.mappings.length} mappings` : m.mappings.length ? `${m.mappings.length} mappings (test controller)` : "Nothing mapped yet" });
   const cdevs = Object.values(cdj.devices), players = cdevs.filter(d => d.kind !== "mixer");
   const mas = cdj.master != null ? cdj.devices[cdj.master] : null;
   out.push(!st.modules.cdj

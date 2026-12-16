@@ -437,17 +437,12 @@ struct PortReq {
     enabled: bool,
 }
 
-/// Uses a MIDI controller (port) or switches it off, and saves the list to boothmate.toml.
+/// Uses a MIDI controller (port, or the device id of one not plugged in) or switches it off,
+/// and saves the list to boothmate.toml.
 async fn set_port(Ax(app): Ax<Arc<App>>, Json(r): Json<PortReq>) -> impl IntoResponse {
     let mut list = vec![];
     app.update(|st| {
-        st.midi.disabled.retain(|p| p != &r.port);
-        if !r.enabled {
-            st.midi.disabled.push(r.port.clone());
-        }
-        if let Some(p) = st.midi.ports.iter_mut().find(|p| p.port == r.port) {
-            p.enabled = r.enabled;
-        }
+        st.midi.switch_port(&r.port, r.enabled);
         list = st.midi.disabled.clone();
     });
     let value = toml::Value::Array(list.into_iter().map(toml::Value::String).collect());
