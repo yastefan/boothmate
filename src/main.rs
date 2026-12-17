@@ -164,6 +164,10 @@ fn main() {
             return;
         }
         let data = app.dir.clone();
+        let bar = window::BarPlace {
+            geometry: app.config.web.live_bar.clone(),
+            at_start: app.config.web.live_bar_at_start,
+        };
         window::run(
             move |events| {
                 let ev = events.clone();
@@ -180,6 +184,7 @@ fn main() {
             },
             background,
             data,
+            bar,
         );
     }
     let _ = background;

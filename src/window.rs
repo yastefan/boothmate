@@ -5,11 +5,16 @@
 //! and reports through [`Events`]. A tray icon (menu bar icon on macOS) keeps Boothmate
 //! running in the background: closing the window only hides it, "Quit" in the icon's menu
 //! stops Boothmate. The menu also switches the start at login on and off.
+//!
+//! The live bar is a second, small window that stays on top of other windows (grandMA3 onPC):
+//! the tempo master's BPM, beats, next phrase and waveform in one line. The Live tab and the
+//! tray menu open and close it; the page talks to the window through `window.ipc`.
 
-use tao::dpi::LogicalSize;
+use std::cell::Cell;
+use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::window::{Window, WindowBuilder};
+use tao::window::{ResizeDirection, Window, WindowBuilder, WindowId};
 use wry::{WebContext, WebView, WebViewBuilder};
 
 use tray_icon::menu::MenuEvent;
@@ -28,6 +33,8 @@ enum UserEvent {
     Menu(MenuEvent),
     /// Click on the tray icon itself.
     Tray(TrayIconEvent),
+    /// Message from a page (`window.ipc.postMessage`): `bar` is true for the live bar.
+    Ipc { bar: bool, msg: String },
 }
 
 /// Handle for the core thread to talk to the window.
@@ -49,17 +56,31 @@ impl Events {
     }
 }
 
+/// Where the live bar was and whether it was open (`[web]` in `boothmate.toml`).
+#[derive(Clone, Default)]
+pub struct BarPlace {
+    /// `[x, y, width]` in logical pixels; anything else = not placed yet.
+    pub geometry: Vec<f64>,
+    /// Open the bar when Boothmate starts.
+    pub at_start: bool,
+}
+
 /// Opens the window and the tray icon and runs `start` with a handle for the core.
 /// `background` starts with the window hidden (login item). `dir` is the data folder, for
-/// the login item. Never returns.
-pub fn run(start: impl FnOnce(Events), background: bool, dir: std::path::PathBuf) -> ! {
-    run_inner(Some(Box::new(start)), None, background, Some(dir))
+/// the login item and the live bar's place. Never returns.
+pub fn run(
+    start: impl FnOnce(Events),
+    background: bool,
+    dir: std::path::PathBuf,
+    bar: BarPlace,
+) -> ! {
+    run_inner(Some(Box::new(start)), None, background, Some(dir), bar)
 }
 
 /// Shows only an error, for problems before the core could start (e.g. a broken
 /// `boothmate.toml`). Never returns.
 pub fn show_error(msg: String) -> ! {
-    run_inner(None, Some(msg), false, None)
+    run_inner(None, Some(msg), false, None, BarPlace::default())
 }
 
 type Start<'a> = Box<dyn FnOnce(Events) + 'a>;
@@ -69,6 +90,7 @@ fn run_inner(
     error: Option<String>,
     background: bool,
     dir: Option<std::path::PathBuf>,
+    mut place: BarPlace,
 ) -> ! {
     #[cfg(windows)]
     detach_console();
@@ -98,8 +120,14 @@ fn run_inner(
         Some(e) => error_page(e),
         None => page("Starting ..."),
     };
-    let webview = build_webview(&window, &mut context, &html)
-        .unwrap_or_else(|e| fatal(&format!("cannot open web view: {e}")));
+    let webview = build_webview(
+        &window,
+        &mut context,
+        Content::Html(&html),
+        ipc(&event_loop, false),
+        false,
+    )
+    .unwrap_or_else(|e| fatal(&format!("cannot open web view: {e}")));
 
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e| {
@@ -120,6 +148,8 @@ fn run_inner(
     // Created once the event loop runs (macOS needs the app to be up).
     let mut tray: Option<tray::Tray> = None;
     let mut url = String::new();
+    let mut bar: Option<LiveBar> = None;
+    let ipc_proxy = event_loop.create_proxy();
     event_loop.run(move |event, target, flow| {
         *flow = ControlFlow::Wait;
         let mut action = None;
@@ -129,7 +159,7 @@ fn run_inner(
                 menu.init();
                 // Only with the core running: the error window quits on close.
                 if let Some(dir) = &dir {
-                    match tray::Tray::new(dir.clone()) {
+                    match tray::Tray::new(dir.clone(), place.at_start) {
                         Ok(t) => tray = Some(t),
                         Err(e) => {
                             crate::log::warn(&format!("no tray icon: {e}"));
@@ -138,6 +168,14 @@ fn run_inner(
                         }
                     }
                 }
+            }
+            // Alt+F4 on the live bar closes only the bar.
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                window_id,
+                ..
+            } if bar.as_ref().is_some_and(|b| b.id() == window_id) => {
+                action = Some(Action::CloseBar)
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -155,12 +193,36 @@ fn run_inner(
             Event::UserEvent(UserEvent::Ready(u)) => {
                 let _ = webview.load_url(&u);
                 url = u;
+                // "Open Live Bar at Start" in the tray menu.
+                if place.at_start && bar.is_none() {
+                    action = Some(Action::OpenBar);
+                }
             }
             Event::UserEvent(UserEvent::Failed(e)) => {
                 let _ = webview.load_html(&error_page(&e));
                 show(&window, target);
             }
             Event::UserEvent(UserEvent::Quit) => *flow = ControlFlow::Exit,
+            Event::UserEvent(UserEvent::Ipc { bar: from_bar, msg }) => {
+                action = match (from_bar, msg.as_str()) {
+                    (false, "bar") => Some(Action::ToggleBar),
+                    (true, "close") => Some(Action::CloseBar),
+                    (true, "show") => Some(Action::Show),
+                    (true, m) => {
+                        if let Some(b) = &bar {
+                            b.handle(m);
+                        }
+                        None
+                    }
+                    _ => None,
+                };
+            }
+            // Boothmate stops: remember the live bar for the next start.
+            Event::LoopDestroyed => {
+                if let (Some(b), Some(dir)) = (&bar, &dir) {
+                    b.save(dir);
+                }
+            }
             Event::UserEvent(UserEvent::Show) => action = Some(Action::Show),
             Event::UserEvent(UserEvent::Menu(e)) => {
                 #[cfg(target_os = "macos")]
@@ -179,7 +241,38 @@ fn run_inner(
             })) if cfg!(windows) => action = Some(Action::Show),
             _ => {}
         }
+        if matches!(action, Some(Action::ToggleBar)) {
+            action = Some(if bar.is_some() {
+                Action::CloseBar
+            } else {
+                Action::OpenBar
+            });
+        }
         match action {
+            Some(Action::OpenBar) if bar.is_none() && !url.is_empty() => {
+                match LiveBar::open(target, &mut context, &url, &place, &ipc_proxy) {
+                    Ok(b) => bar = Some(b),
+                    Err(e) => crate::log::warn(&format!("cannot open the live bar: {e}")),
+                }
+            }
+            Some(Action::CloseBar) => {
+                if let Some(b) = bar.take() {
+                    place.geometry = b.geometry();
+                    if let Some(dir) = &dir {
+                        b.save(dir);
+                    }
+                }
+            }
+            Some(Action::BarAtStart) => {
+                if let (Some(t), Some(dir)) = (&tray, &dir) {
+                    place.at_start = t.bar_at_start();
+                    let on = place.at_start.to_string();
+                    if let Err(e) = crate::config::save_value(dir, "web", "live_bar_at_start", &on)
+                    {
+                        crate::log::warn(&format!("live bar: {e}"));
+                    }
+                }
+            }
             Some(Action::Show) => show(&window, target),
             Some(Action::Reload) if !url.is_empty() => {
                 let _ = webview.load_url(&url);
@@ -196,12 +289,23 @@ fn run_inner(
             }
             _ => {}
         }
+        if action.is_some() {
+            if let Some(t) = &tray {
+                t.set_bar(bar.is_some());
+            }
+        }
     })
 }
 
-/// What a menu click asks for.
+/// What a menu click or a page asks for.
 enum Action {
     Show,
+    /// Live bar: open, close, or the other one of the two.
+    OpenBar,
+    CloseBar,
+    ToggleBar,
+    /// The tray's "Open Live Bar at Start" was clicked.
+    BarAtStart,
     #[cfg_attr(windows, allow(dead_code))]
     Reload,
     OpenBrowser,
@@ -233,14 +337,235 @@ fn hide(window: &Window, _target: &Target) {
     crate::log::info("window hidden, Boothmate keeps running in the tray");
 }
 
+/// Height of the bar before the page reports its own (logical pixels).
+const BAR_HEIGHT: f64 = 52.0;
+const BAR_WIDTH: f64 = 900.0;
+const BAR_MIN_WIDTH: f64 = 420.0;
+const BAR_MAX_WIDTH: f64 = 8000.0;
+
+/// The live bar: a borderless window that stays on top, showing `<web UI>?bar`. The page moves
+/// it (`drag`), makes it wider (`resize`) and sets its fixed height (`height:<px>`). Without the
+/// waveform the page fixes the width to its content (`fit:<px>`, back with `fit:none`).
+struct LiveBar {
+    // The web view must go before its window.
+    _webview: WebView,
+    window: Window,
+    height: Cell<f64>,
+    /// Width set by the page while it fits its content.
+    fit: Cell<Option<f64>>,
+    /// The user's width, restored after `fit:none` and saved.
+    wide: Cell<f64>,
+}
+
+impl LiveBar {
+    fn open(
+        target: &Target,
+        context: &mut WebContext,
+        url: &str,
+        place: &BarPlace,
+        proxy: &EventLoopProxy<UserEvent>,
+    ) -> Result<Self, String> {
+        let width = match place.geometry[..] {
+            [_, _, w] if w.is_finite() => w.max(BAR_MIN_WIDTH),
+            _ => BAR_WIDTH,
+        };
+        let builder = WindowBuilder::new()
+            .with_title("Boothmate Live")
+            .with_inner_size(LogicalSize::new(width, BAR_HEIGHT))
+            .with_min_inner_size(LogicalSize::new(BAR_MIN_WIDTH, BAR_HEIGHT))
+            .with_max_inner_size(LogicalSize::new(BAR_MAX_WIDTH, BAR_HEIGHT))
+            .with_decorations(false)
+            .with_always_on_top(true)
+            // Opening it must not take the keyboard from grandMA3.
+            .with_focused(false)
+            // Also on other desktops and next to full-screen apps (macOS spaces).
+            .with_visible_on_all_workspaces(true)
+            .with_window_icon(icon::window());
+        #[cfg(windows)]
+        let builder = {
+            use tao::platform::windows::WindowBuilderExtWindows;
+            builder.with_skip_taskbar(true)
+        };
+        let builder = match place.geometry[..] {
+            [x, y, _] if x.is_finite() && y.is_finite() && on_screen(target, x, y) => {
+                builder.with_position(LogicalPosition::new(x, y))
+            }
+            // First time: top middle of the main screen, just under the menu bar.
+            _ => match target.primary_monitor() {
+                Some(m) => {
+                    let s = m.scale_factor();
+                    let p = m.position().to_logical::<f64>(s);
+                    let size = m.size().to_logical::<f64>(s);
+                    builder.with_position(LogicalPosition::new(
+                        p.x + ((size.width - width) / 2.0).max(0.0),
+                        p.y + 40.0,
+                    ))
+                }
+                None => builder,
+            },
+        };
+        let window = builder.build(target).map_err(|e| e.to_string())?;
+        let page = format!("{}?bar", url.split(['?', '#']).next().unwrap_or(url));
+        let webview = build_webview(
+            &window,
+            context,
+            Content::Url(&page),
+            ipc(proxy, true),
+            true,
+        )
+        .map_err(|e| e.to_string())?;
+        crate::log::info("live bar opened");
+        Ok(Self {
+            _webview: webview,
+            window,
+            height: Cell::new(BAR_HEIGHT),
+            fit: Cell::new(None),
+            wide: Cell::new(width),
+        })
+    }
+
+    fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    fn handle(&self, msg: &str) {
+        let num = |p: &str| msg.strip_prefix(p).and_then(|v| v.parse::<f64>().ok());
+        if msg == "drag" {
+            let _ = self.window.drag_window();
+        } else if msg == "resize" {
+            if self.fit.get().is_none() {
+                let _ = self.window.drag_resize_window(ResizeDirection::East);
+            }
+        } else if let Some(h) = num("height:") {
+            // The page decides the height; the user only changes the width.
+            self.height.set(h.clamp(24.0, 400.0));
+            self.apply(self.width());
+        } else if msg == "fit:none" {
+            if self.fit.take().is_some() {
+                self.apply(self.wide.get());
+            }
+        } else if let Some(w) = num("fit:") {
+            let w = w.clamp(200.0, BAR_MAX_WIDTH);
+            if self.fit.get().is_none() {
+                self.wide.set(self.width());
+            }
+            self.fit.set(Some(w));
+            self.apply(w);
+        }
+    }
+
+    fn width(&self) -> f64 {
+        let s = self.window.scale_factor();
+        self.window.inner_size().to_logical::<f64>(s).width
+    }
+
+    /// Sets the size and the limits: height always fixed, width fixed while fitted.
+    fn apply(&self, w: f64) {
+        let h = self.height.get();
+        let (min, max) = match self.fit.get() {
+            Some(f) => (f, f),
+            None => (BAR_MIN_WIDTH, BAR_MAX_WIDTH),
+        };
+        self.window
+            .set_min_inner_size(Some(LogicalSize::new(min, h)));
+        self.window
+            .set_max_inner_size(Some(LogicalSize::new(max, h)));
+        self.window.set_inner_size(LogicalSize::new(w, h));
+    }
+
+    /// `[x, y, width]` in logical pixels; the width is the user's, also while fitted.
+    fn geometry(&self) -> Vec<f64> {
+        let s = self.window.scale_factor();
+        let w = match self.fit.get() {
+            Some(_) => self.wide.get(),
+            None => self.width(),
+        };
+        match self.window.outer_position() {
+            Ok(p) => {
+                let p = p.to_logical::<f64>(s);
+                vec![p.x.round(), p.y.round(), w.round()]
+            }
+            Err(_) => vec![],
+        }
+    }
+
+    /// Saves where the bar is.
+    fn save(&self, dir: &std::path::Path) {
+        let list = self
+            .geometry()
+            .iter()
+            .map(|v| v.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if let Err(e) = crate::config::save_value(dir, "web", "live_bar", &format!("[{list}]")) {
+            crate::log::warn(&format!("live bar: {e}"));
+        }
+    }
+}
+
+/// True if (x, y) lies on a connected screen, so a bar saved on a second screen that is gone
+/// now does not open out of sight.
+fn on_screen(target: &Target, x: f64, y: f64) -> bool {
+    target.available_monitors().any(|m| {
+        let s = m.scale_factor();
+        let p = m.position().to_logical::<f64>(s);
+        let size = m.size().to_logical::<f64>(s);
+        x >= p.x - 50.0
+            && x < p.x + size.width - 50.0
+            && y >= p.y - 10.0
+            && y < p.y + size.height - 30.0
+    })
+}
+
+/// What a web view starts with.
+enum Content<'a> {
+    Html(&'a str),
+    Url(&'a str),
+}
+
+/// Forwards `window.ipc.postMessage(...)` from a page to the event loop.
+fn ipc(proxy: &impl CreateProxy, bar: bool) -> impl Fn(wry::http::Request<String>) + 'static {
+    let proxy = proxy.proxy();
+    move |req| {
+        let _ = proxy.send_event(UserEvent::Ipc {
+            bar,
+            msg: req.into_body(),
+        });
+    }
+}
+
+/// The event loop before it runs and its proxy both hand out proxies.
+trait CreateProxy {
+    fn proxy(&self) -> EventLoopProxy<UserEvent>;
+}
+impl CreateProxy for tao::event_loop::EventLoop<UserEvent> {
+    fn proxy(&self) -> EventLoopProxy<UserEvent> {
+        self.create_proxy()
+    }
+}
+impl CreateProxy for EventLoopProxy<UserEvent> {
+    fn proxy(&self) -> EventLoopProxy<UserEvent> {
+        self.clone()
+    }
+}
+
 fn build_webview(
     window: &Window,
     context: &mut WebContext,
-    html: &str,
+    content: Content,
+    ipc: impl Fn(wry::http::Request<String>) + 'static,
+    first_mouse: bool,
 ) -> Result<WebView, wry::Error> {
-    WebViewBuilder::new_with_web_context(context)
-        .with_html(html)
+    let builder = WebViewBuilder::new_with_web_context(context);
+    let builder = match content {
+        Content::Html(h) => builder.with_html(h),
+        Content::Url(u) => builder.with_url(u),
+    };
+    builder
         .with_devtools(cfg!(debug_assertions))
+        // macOS: the first click on a window in the back already acts (moves the live bar).
+        .with_accept_first_mouse(first_mouse)
+        .with_ipc_handler(ipc)
         .with_navigation_handler(|url| {
             if is_local(&url) {
                 true
@@ -446,15 +771,19 @@ mod tray {
         _icon: TrayIcon,
         show: MenuItem,
         browser: MenuItem,
+        bar: CheckMenuItem,
+        bar_start: CheckMenuItem,
         autostart: CheckMenuItem,
         quit: MenuItem,
         dir: PathBuf,
     }
 
     impl Tray {
-        pub fn new(dir: PathBuf) -> Result<Self, String> {
+        pub fn new(dir: PathBuf, bar_at_start: bool) -> Result<Self, String> {
             let show = MenuItem::new("Show Boothmate", true, None);
             let browser = MenuItem::new("Open in Browser", true, None);
+            let bar = CheckMenuItem::new("Live Bar (Always on Top)", true, false, None);
+            let bar_start = CheckMenuItem::new("Open Live Bar at Start", true, bar_at_start, None);
             let label = if cfg!(windows) {
                 "Start with Windows"
             } else {
@@ -465,6 +794,9 @@ mod tray {
             let menu = Menu::with_items(&[
                 &show,
                 &browser,
+                &PredefinedMenuItem::separator(),
+                &bar,
+                &bar_start,
                 &PredefinedMenuItem::separator(),
                 &autostart,
                 &PredefinedMenuItem::separator(),
@@ -486,6 +818,8 @@ mod tray {
                 _icon: icon,
                 show,
                 browser,
+                bar,
+                bar_start,
                 autostart,
                 quit,
                 dir,
@@ -498,6 +832,10 @@ mod tray {
                 Some(Action::Show)
             } else if id == self.browser.id() {
                 Some(Action::OpenBrowser)
+            } else if id == self.bar.id() {
+                Some(Action::ToggleBar)
+            } else if id == self.bar_start.id() {
+                Some(Action::BarAtStart)
             } else if id == self.autostart.id() {
                 Some(Action::Autostart)
             } else if id == self.quit.id() {
@@ -505,6 +843,16 @@ mod tray {
             } else {
                 None
             }
+        }
+
+        /// Check mark of the live bar entry: shows whether the bar is open.
+        pub fn set_bar(&self, open: bool) {
+            self.bar.set_checked(open);
+        }
+
+        /// "Open Live Bar at Start": the check mark has already flipped with the click.
+        pub fn bar_at_start(&self) -> bool {
+            self.bar_start.is_checked()
         }
 
         /// The check mark has already flipped with the click; apply it.
