@@ -2450,8 +2450,10 @@ function drawDetail(c, d, t, pos, big) {
     paintDetail(g, W, H, start, px, d, null, big, 1);
     g.fillStyle = "#a8a3ad"; g.font = "12px system-ui"; g.fillText(d.meta && d.meta.state === "loading" ? "Loading track data…" : (d.meta && d.meta.note) || "No track data", 10, H - 8);
   }
-  // Playhead.
-  g.fillStyle = "#fff"; g.fillRect(Math.round(x(pos) * r) / r - 1, 0, 3, H);
+  // Playhead: always on the same device pixel. The view's start is snapped to a device pixel,
+  // so the exact position wobbles by up to half a pixel around it; rounding that made the line
+  // hop between two pixels on every other frame.
+  g.fillStyle = "#fff"; g.fillRect(Math.round(span * 0.35 / px * r) / r - 1, 0, 3, H);
 }
 
 // Overview: the whole track is painted once per size; a frame copies it and draws the played
