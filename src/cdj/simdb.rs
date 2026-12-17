@@ -25,8 +25,8 @@ pub struct SimTrack {
 const TRACKS: [SimTrack; 2] = [
     SimTrack {
         id: 101,
-        title: "Warehouse Lights (Extended Mix)",
-        artist: "Simulated Artist",
+        title: "Night Vision (Meow Mix)",
+        artist: "Freud & Kitty",
         key: "8A",
         genre: "Techno",
         bpm: 128.0,
@@ -48,8 +48,8 @@ const TRACKS: [SimTrack; 2] = [
     },
     SimTrack {
         id: 202,
-        title: "Sunday Signal",
-        artist: "Boothmate Test Band",
+        title: "Meow Meow Meow (Original Mix)",
+        artist: "Simulated Cat",
         key: "11B",
         genre: "House",
         bpm: 124.0,
