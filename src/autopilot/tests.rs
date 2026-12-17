@@ -27,7 +27,7 @@ fn data(mood: &str, phrases: &[(&'static str, u32)], fill_last_bar: bool) -> Arc
     })
 }
 
-/// The simulator's "Warehouse Lights": Intro, Up, Chorus, Down, Up, Chorus, Down, Chorus, Outro.
+/// The simulator's "Night Vision": Intro, Up, Chorus, Down, Up, Chorus, Down, Chorus, Outro.
 fn warehouse() -> Arc<TrackData> {
     data(
         "high",

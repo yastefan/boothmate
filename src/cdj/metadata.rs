@@ -459,8 +459,8 @@ mod tests {
     #[tokio::test]
     async fn simulated_tracks_end_to_end() {
         let t = fetch(sim_source(1, 101)).await.unwrap();
-        assert_eq!(t.title.as_deref(), Some("Warehouse Lights (Extended Mix)"));
-        assert_eq!(t.artist.as_deref(), Some("Simulated Artist"));
+        assert_eq!(t.title.as_deref(), Some("Night Vision (Meow Mix)"));
+        assert_eq!(t.artist.as_deref(), Some("Freud & Kitty"));
         assert_eq!(t.musical_key.as_deref(), Some("8A"));
         assert_eq!(t.duration_s, Some(372));
         assert_eq!(t.bpm, Some(128.0));
@@ -525,7 +525,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(problems, 0, "{report}");
         assert!(
-            report.contains("track \"Warehouse Lights (Extended Mix)\" by Simulated Artist, 372 s"),
+            report.contains("track \"Night Vision (Meow Mix)\" by Freud & Kitty, 372 s"),
             "{report}"
         );
         assert!(report.contains("beat grid: 793 beats"), "{report}");
