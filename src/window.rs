@@ -10,6 +10,7 @@
 //! the tempo master's BPM, beats, next phrase and waveform in one line. The Live tab and the
 //! tray menu open and close it; the page talks to the window through `window.ipc`.
 
+use std::cell::Cell;
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
@@ -60,7 +61,8 @@ impl Events {
 pub struct BarPlace {
     /// `[x, y, width]` in logical pixels; anything else = not placed yet.
     pub geometry: Vec<f64>,
-    pub open: bool,
+    /// Open the bar when Boothmate starts.
+    pub at_start: bool,
 }
 
 /// Opens the window and the tray icon and runs `start` with a handle for the core.
@@ -157,7 +159,7 @@ fn run_inner(
                 menu.init();
                 // Only with the core running: the error window quits on close.
                 if let Some(dir) = &dir {
-                    match tray::Tray::new(dir.clone()) {
+                    match tray::Tray::new(dir.clone(), place.at_start) {
                         Ok(t) => tray = Some(t),
                         Err(e) => {
                             crate::log::warn(&format!("no tray icon: {e}"));
@@ -191,8 +193,8 @@ fn run_inner(
             Event::UserEvent(UserEvent::Ready(u)) => {
                 let _ = webview.load_url(&u);
                 url = u;
-                // It was open when Boothmate quit last time.
-                if place.open && bar.is_none() {
+                // "Open Live Bar at Start" in the tray menu.
+                if place.at_start && bar.is_none() {
                     action = Some(Action::OpenBar);
                 }
             }
@@ -218,7 +220,7 @@ fn run_inner(
             // Boothmate stops: remember the live bar for the next start.
             Event::LoopDestroyed => {
                 if let (Some(b), Some(dir)) = (&bar, &dir) {
-                    b.save(dir, true);
+                    b.save(dir);
                 }
             }
             Event::UserEvent(UserEvent::Show) => action = Some(Action::Show),
@@ -249,10 +251,7 @@ fn run_inner(
         match action {
             Some(Action::OpenBar) if bar.is_none() && !url.is_empty() => {
                 match LiveBar::open(target, &mut context, &url, &place, &ipc_proxy) {
-                    Ok(b) => {
-                        bar = Some(b);
-                        place.open = true;
-                    }
+                    Ok(b) => bar = Some(b),
                     Err(e) => crate::log::warn(&format!("cannot open the live bar: {e}")),
                 }
             }
@@ -260,10 +259,19 @@ fn run_inner(
                 if let Some(b) = bar.take() {
                     place.geometry = b.geometry();
                     if let Some(dir) = &dir {
-                        b.save(dir, false);
+                        b.save(dir);
                     }
                 }
-                place.open = false;
+            }
+            Some(Action::BarAtStart) => {
+                if let (Some(t), Some(dir)) = (&tray, &dir) {
+                    place.at_start = t.bar_at_start();
+                    let on = place.at_start.to_string();
+                    if let Err(e) = crate::config::save_value(dir, "web", "live_bar_at_start", &on)
+                    {
+                        crate::log::warn(&format!("live bar: {e}"));
+                    }
+                }
             }
             Some(Action::Show) => show(&window, target),
             Some(Action::Reload) if !url.is_empty() => {
@@ -296,6 +304,8 @@ enum Action {
     OpenBar,
     CloseBar,
     ToggleBar,
+    /// The tray's "Open Live Bar at Start" was clicked.
+    BarAtStart,
     #[cfg_attr(windows, allow(dead_code))]
     Reload,
     OpenBrowser,
@@ -334,11 +344,17 @@ const BAR_MIN_WIDTH: f64 = 420.0;
 const BAR_MAX_WIDTH: f64 = 8000.0;
 
 /// The live bar: a borderless window that stays on top, showing `<web UI>?bar`. The page moves
-/// it (`drag`), makes it wider (`resize`) and sets its fixed height (`height:<px>`).
+/// it (`drag`), makes it wider (`resize`) and sets its fixed height (`height:<px>`). Without the
+/// waveform the page fixes the width to its content (`fit:<px>`, back with `fit:none`).
 struct LiveBar {
     // The web view must go before its window.
     _webview: WebView,
     window: Window,
+    height: Cell<f64>,
+    /// Width set by the page while it fits its content.
+    fit: Cell<Option<f64>>,
+    /// The user's width, restored after `fit:none` and saved.
+    wide: Cell<f64>,
 }
 
 impl LiveBar {
@@ -402,6 +418,9 @@ impl LiveBar {
         Ok(Self {
             _webview: webview,
             window,
+            height: Cell::new(BAR_HEIGHT),
+            fit: Cell::new(None),
+            wide: Cell::new(width),
         })
     }
 
@@ -410,36 +429,57 @@ impl LiveBar {
     }
 
     fn handle(&self, msg: &str) {
-        match msg {
-            "drag" => {
-                let _ = self.window.drag_window();
-            }
-            "resize" => {
+        let num = |p: &str| msg.strip_prefix(p).and_then(|v| v.parse::<f64>().ok());
+        if msg == "drag" {
+            let _ = self.window.drag_window();
+        } else if msg == "resize" {
+            if self.fit.get().is_none() {
                 let _ = self.window.drag_resize_window(ResizeDirection::East);
             }
-            _ => {
-                if let Some(h) = msg
-                    .strip_prefix("height:")
-                    .and_then(|h| h.parse::<f64>().ok())
-                {
-                    // The page decides the height; the user only changes the width.
-                    let h = h.clamp(24.0, 400.0);
-                    let s = self.window.scale_factor();
-                    let w = self.window.inner_size().to_logical::<f64>(s).width;
-                    self.window
-                        .set_min_inner_size(Some(LogicalSize::new(BAR_MIN_WIDTH, h)));
-                    self.window
-                        .set_max_inner_size(Some(LogicalSize::new(BAR_MAX_WIDTH, h)));
-                    self.window.set_inner_size(LogicalSize::new(w, h));
-                }
+        } else if let Some(h) = num("height:") {
+            // The page decides the height; the user only changes the width.
+            self.height.set(h.clamp(24.0, 400.0));
+            self.apply(self.width());
+        } else if msg == "fit:none" {
+            if self.fit.take().is_some() {
+                self.apply(self.wide.get());
             }
+        } else if let Some(w) = num("fit:") {
+            let w = w.clamp(200.0, BAR_MAX_WIDTH);
+            if self.fit.get().is_none() {
+                self.wide.set(self.width());
+            }
+            self.fit.set(Some(w));
+            self.apply(w);
         }
     }
 
-    /// `[x, y, width]` in logical pixels.
+    fn width(&self) -> f64 {
+        let s = self.window.scale_factor();
+        self.window.inner_size().to_logical::<f64>(s).width
+    }
+
+    /// Sets the size and the limits: height always fixed, width fixed while fitted.
+    fn apply(&self, w: f64) {
+        let h = self.height.get();
+        let (min, max) = match self.fit.get() {
+            Some(f) => (f, f),
+            None => (BAR_MIN_WIDTH, BAR_MAX_WIDTH),
+        };
+        self.window
+            .set_min_inner_size(Some(LogicalSize::new(min, h)));
+        self.window
+            .set_max_inner_size(Some(LogicalSize::new(max, h)));
+        self.window.set_inner_size(LogicalSize::new(w, h));
+    }
+
+    /// `[x, y, width]` in logical pixels; the width is the user's, also while fitted.
     fn geometry(&self) -> Vec<f64> {
         let s = self.window.scale_factor();
-        let w = self.window.inner_size().to_logical::<f64>(s).width;
+        let w = match self.fit.get() {
+            Some(_) => self.wide.get(),
+            None => self.width(),
+        };
         match self.window.outer_position() {
             Ok(p) => {
                 let p = p.to_logical::<f64>(s);
@@ -449,18 +489,15 @@ impl LiveBar {
         }
     }
 
-    /// Saves where the bar is and whether it should open on the next start.
-    fn save(&self, dir: &std::path::Path, open: bool) {
-        let g = self.geometry();
-        let list = g
+    /// Saves where the bar is.
+    fn save(&self, dir: &std::path::Path) {
+        let list = self
+            .geometry()
             .iter()
             .map(|v| v.to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        let res = crate::config::save_value(dir, "web", "live_bar", &format!("[{list}]")).and_then(
-            |()| crate::config::save_value(dir, "web", "live_bar_open", &open.to_string()),
-        );
-        if let Err(e) = res {
+        if let Err(e) = crate::config::save_value(dir, "web", "live_bar", &format!("[{list}]")) {
             crate::log::warn(&format!("live bar: {e}"));
         }
     }
@@ -735,16 +772,18 @@ mod tray {
         show: MenuItem,
         browser: MenuItem,
         bar: CheckMenuItem,
+        bar_start: CheckMenuItem,
         autostart: CheckMenuItem,
         quit: MenuItem,
         dir: PathBuf,
     }
 
     impl Tray {
-        pub fn new(dir: PathBuf) -> Result<Self, String> {
+        pub fn new(dir: PathBuf, bar_at_start: bool) -> Result<Self, String> {
             let show = MenuItem::new("Show Boothmate", true, None);
             let browser = MenuItem::new("Open in Browser", true, None);
             let bar = CheckMenuItem::new("Live Bar (Always on Top)", true, false, None);
+            let bar_start = CheckMenuItem::new("Open Live Bar at Start", true, bar_at_start, None);
             let label = if cfg!(windows) {
                 "Start with Windows"
             } else {
@@ -755,7 +794,9 @@ mod tray {
             let menu = Menu::with_items(&[
                 &show,
                 &browser,
+                &PredefinedMenuItem::separator(),
                 &bar,
+                &bar_start,
                 &PredefinedMenuItem::separator(),
                 &autostart,
                 &PredefinedMenuItem::separator(),
@@ -778,6 +819,7 @@ mod tray {
                 show,
                 browser,
                 bar,
+                bar_start,
                 autostart,
                 quit,
                 dir,
@@ -792,6 +834,8 @@ mod tray {
                 Some(Action::OpenBrowser)
             } else if id == self.bar.id() {
                 Some(Action::ToggleBar)
+            } else if id == self.bar_start.id() {
+                Some(Action::BarAtStart)
             } else if id == self.autostart.id() {
                 Some(Action::Autostart)
             } else if id == self.quit.id() {
@@ -804,6 +848,11 @@ mod tray {
         /// Check mark of the live bar entry: shows whether the bar is open.
         pub fn set_bar(&self, open: bool) {
             self.bar.set_checked(open);
+        }
+
+        /// "Open Live Bar at Start": the check mark has already flipped with the click.
+        pub fn bar_at_start(&self) -> bool {
+            self.bar_start.is_checked()
         }
 
         /// The check mark has already flipped with the click; apply it.

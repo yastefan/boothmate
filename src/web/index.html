@@ -287,6 +287,10 @@
   html:not(.barmode) #bar { display: none; }
   #bar { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 6px 18px; box-sizing: border-box; border: 1px solid #6b5420; user-select: none; -webkit-user-select: none; cursor: default; }
   #bar .r1 { display: flex; align-items: center; gap: 12px; min-height: 38px; }
+  #bar .main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  #bar .r2[hidden] { display: none; }
+  #bar.fit { width: max-content; } #bar.fit .main { flex: none; } #bar.fit .nx { width: 132px; } #bar.fit .trk2 { max-width: 300px; } #bar.fit .r2 .tl { min-width: 140px; }
+  #bar.fit .rs { display: none; }
   #bar .r2 { display: flex; align-items: center; gap: 12px; height: 16px; }
   #bar .trk2 { flex: 0 1 auto; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
   #bar .trk2 b { color: #d0ccc3; font-weight: 600; }
@@ -310,7 +314,7 @@
   #bar .btns { flex: none; display: flex; gap: 4px; }
   #bar .btns button { min-height: 22px; width: 24px; padding: 0; font-size: 12px; color: var(--muted); background: #1b1c21; border-color: #383a42; }
   #bar .btns button.on { color: var(--accent); border-color: #6b5420; }
-  @media (max-width: 760px) { #bar .b8 { display: none; } #bar .b4 { grid-template-columns: repeat(4, 16px); } #bar .bpm { font-size: 22px; } #bar { gap: 8px; } }
+  @media (max-width: 760px) { #bar:not(.fit) .b8 { display: none; } #bar:not(.fit) .b4 { grid-template-columns: repeat(4, 16px); } #bar:not(.fit) .bpm { font-size: 22px; } }
   .lv-tools { display: flex; justify-content: flex-end; }
 
   /* One set of controls everywhere: same height, border and radius; on/off is always a switch. */
@@ -2162,11 +2166,14 @@ function renderLive(st, hs) {
 // Live bar: index.html?bar in the small always-on-top window. One line: tempo master, beats,
 // next phrase, waveform (can be switched off) and a health dot; a second line (can be switched
 // off) with song, artist and the whole track. The window moves and gets wider through
-// window.ipc; the page sets its height, the user can't.
+// window.ipc; the page sets its height, the user can't. Without the waveform the bar is only
+// as wide as its content (fit).
+// The buttons are built once and never re-rendered: a click that lands while the line is
+// redrawn would otherwise get lost.
 const BAR = document.documentElement.classList.contains("barmode");
 const barPref = (k, def) => { try { const v = localStorage.getItem(k); return v == null ? def : v !== "0"; } catch (e) { return def; } };
 let barOverview = barPref("boothmate.barOverview", true), barWave = barPref("boothmate.barWave", true);
-let barHeight = 0;
+let barHeight = 0, barFit = null;
 const ipcSend = m => window.ipc && window.ipc.postMessage(m);
 function renderBar(st, hs) {
   const c = st.cdj, players = Object.values(c.devices).filter(d => d.kind !== "mixer");
@@ -2195,29 +2202,42 @@ function renderBar(st, hs) {
     if (m.track && barOverview) {
       const me = m.meta && m.meta.state === "ok" ? m.meta : null;
       const trk = me ? `<b>${esc(me.title || "Unknown title")}</b>${me.artist ? " · " + esc(me.artist) : ""}` : esc((m.meta && m.meta.note) || "");
-      row2 = `<div class="r2"><span class="trk2" title="${esc(me ? [me.title, me.artist].filter(Boolean).join(" – ") : "")}">${trk}</span><div class="tl" data-tl="${m.number}" data-size="barov"></div></div>`;
+      row2 = `<span class="trk2" title="${esc(me ? [me.title, me.artist].filter(Boolean).join(" – ") : "")}">${trk}</span><div class="tl" data-tl="${m.number}" data-size="barov"></div>`;
     }
   }
   const lvl = worst(hs), probs = hs.filter(h => h.level === "bad" || h.level === "warn");
   const tip = probs.length ? probs.map(h => `${h.name}: ${h.detail}`).join("\n") : "All good";
   const el = $("bar");
-  setHtml(el, `<span class="grip" title="Drag to move"></span><div class="r1">${body}
-    <span class="hd dot ${lvl === "off" ? "ok" : lvl}" data-bar="show" title="${esc(tip)}\nClick: open Boothmate"></span>
-    <span class="btns"><button data-bar="wave" class="${barWave ? "on" : ""}" title="Waveform around the playhead">∿</button><button data-bar="overview" class="${barOverview ? "on" : ""}" title="Second line: song, artist and the whole track">▭</button><button data-bar="close" title="Close the live bar">✕</button></span></div>${row2}
-    <span class="rs" title="Drag to make it wider"></span>`);
-  const h = Math.ceil(el.getBoundingClientRect().height);
+  setHtml(el.querySelector(".main"), body);
+  const r2 = el.querySelector(".r2");
+  setHtml(r2, row2);
+  r2.hidden = !row2;
+  const hd = el.querySelector(".hd");
+  hd.className = `hd dot ${lvl === "off" ? "ok" : lvl}`;
+  hd.title = `${tip}\nClick: open Boothmate`;
+  el.querySelector('[data-bar="wave"]').classList.toggle("on", barWave);
+  el.querySelector('[data-bar="overview"]').classList.toggle("on", barOverview);
+  el.classList.toggle("fit", !barWave);
+  const r = el.getBoundingClientRect(), h = Math.ceil(r.height);
   if (h && h !== barHeight) { barHeight = h; ipcSend("height:" + h); }
+  const fit = barWave ? "none" : String(Math.ceil(r.width));
+  if (fit !== barFit) { barFit = fit; ipcSend("fit:" + fit); }
 }
 if (BAR) {
   const el = $("bar");
+  el.innerHTML = `<span class="grip" title="Drag to move"></span>
+    <div class="r1"><div class="main"></div>
+      <span class="hd dot" data-bar="show"></span>
+      <span class="btns"><button data-bar="wave" title="Waveform around the playhead">∿</button><button data-bar="overview" title="Second line: song, artist and the whole track">▭</button><button data-bar="close" title="Close the live bar">✕</button></span></div>
+    <div class="r2" hidden></div>
+    <span class="rs" title="Drag to make it wider"></span>`;
+  // Act on the press, not the click: the first press on a window in the back is all macOS
+  // passes on for sure.
   el.addEventListener("mousedown", e => {
-    if (e.button !== 0 || e.target.closest("button,[data-bar]")) return;
+    if (e.button !== 0) return;
     e.preventDefault();
-    ipcSend(e.target.closest(".rs") ? "resize" : "drag");
-  });
-  el.addEventListener("click", e => {
     const a = e.target.closest("[data-bar]");
-    if (!a) return;
+    if (!a) { ipcSend(e.target.closest(".rs") ? "resize" : "drag"); return; }
     if (a.dataset.bar === "overview" || a.dataset.bar === "wave") {
       if (a.dataset.bar === "overview") barOverview = !barOverview; else barWave = !barWave;
       try { localStorage.setItem("boothmate.barOverview", barOverview ? "1" : "0"); localStorage.setItem("boothmate.barWave", barWave ? "1" : "0"); } catch (err) {}

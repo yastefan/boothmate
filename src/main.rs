@@ -166,7 +166,7 @@ fn main() {
         let data = app.dir.clone();
         let bar = window::BarPlace {
             geometry: app.config.web.live_bar.clone(),
-            open: app.config.web.live_bar_open,
+            at_start: app.config.web.live_bar_at_start,
         };
         window::run(
             move |events| {
