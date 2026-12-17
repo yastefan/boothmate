@@ -239,7 +239,7 @@
   .loglist .lg-warn { color: var(--warn); }
   table.kv td:first-child { color: var(--muted); width: 130px; white-space: nowrap; }
   /* Live */
-  #live.show { display: flex; flex-direction: column; gap: 14px; }
+  [data-panel="live"].show, #live { display: flex; flex-direction: column; gap: 14px; }
   .lv-wrap { display: flex; flex-wrap: wrap; gap: 14px; }
   .lv-main { flex: 999 1 520px; min-width: 0; background: #151417; border: 2px solid var(--warn); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
   .lv-main.nomaster { border-color: var(--line); }
@@ -684,7 +684,7 @@ Boothmate</h1>
     </div>
   </section>
 
-  <section data-panel="live" id="live"></section>
+  <section data-panel="live"><div class="lv-tools" id="lv-tools" hidden><button data-bar-toggle title="A small window with the tempo master and its waveform that stays on top of grandMA3. Also in the tray menu.">Live bar (always on top)</button></div><div id="live"></div></section>
 
   <section data-panel="cdj" class="stack">
     <div class="card set">
@@ -2159,8 +2159,7 @@ function renderLive(st, hs) {
   const first = probs.find(h => h.level === "bad") || probs[0];
   const strip = `<a class="lv-health" href="#status">${hs.filter(h => h.level !== "off").map(h => `<span><span class="dot ${h.level}"></span>${esc(h.name)}</span>`).join("")}
     <span class="msg ${first ? "lv-" + first.level : "lv-ok"}">${first ? `${esc(first.name)}: ${esc(first.detail)} · details` : "All good"}</span></a>`;
-  const tools = window.ipc ? `<div class="lv-tools"><button data-bar-toggle title="A small window with the tempo master and its waveform that stays on top of grandMA3. Also in the tray menu.">Live bar (always on top)</button></div>` : "";
-  setHtml($("live"), `${tools}<div class="lv-wrap">${main}${others || tcs ? `<div class="lv-side">${others}${tcs}</div>` : ""}</div>${strip}`);
+  setHtml($("live"), `<div class="lv-wrap">${main}${others || tcs ? `<div class="lv-side">${others}${tcs}</div>` : ""}</div>${strip}`);
 }
 
 // Live bar: index.html?bar in the small always-on-top window. One line: tempo master, beats,
@@ -2245,7 +2244,10 @@ if (BAR) {
     } else ipcSend(a.dataset.bar);
   });
 }
-document.addEventListener("click", e => { if (e.target.closest("[data-bar-toggle]")) ipcSend("bar"); });
+// The Live tab's button: built once (the tab is redrawn on every beat, which swallowed clicks)
+// and acts on the press. Only in Boothmate's own window.
+$("lv-tools").hidden = !window.ipc;
+document.addEventListener("mousedown", e => { if (e.button === 0 && e.target.closest("[data-bar-toggle]")) { e.preventDefault(); ipcSend("bar"); } });
 
 // Track timeline: waveform, beat grid, rekordbox phrases and cues, drawn on canvases. --------------
 // The player cards and the live view only hold an empty <div data-tl>; the canvases live here and
@@ -2264,20 +2266,27 @@ function trackLine(d, cls) {
 
 // Playhead per player: the server's value, moved on locally between updates.
 const heads = {};
-function headMs(h, now) { return h.ms + (h.playing ? Math.min(now - h.t, 1500) * h.speed : 0); }
+// A correction from the player is spread over a short time instead of jumping: the shown head
+// starts where it was and reaches the player's value after `dur` ms. Never runs backwards:
+// dur is at least 1.5 x the error, so the head at most slows down to a third.
+function headMs(h, now) {
+  const dt = now - h.t;
+  return h.ms + (h.playing ? Math.min(dt, 1500) * h.speed : 0) + (h.err ? h.err * Math.max(0, 1 - dt / h.dur) : 0);
+}
 function noteHeads(st) {
   const now = performance.now();
   for (const d of Object.values(st.cdj.devices)) {
     if (d.playhead_ms == null) { delete heads[d.number]; continue; }
     const h = heads[d.number], key = d.meta && d.meta.key, playing = !!d.playing, speed = 1 + (d.pitch || 0) / 100;
     if (h && h.key === key && h.raw === d.playhead_ms && h.playing === playing) { h.speed = speed; continue; }
-    let ms = d.playhead_ms;
+    const ms = d.playhead_ms;
+    let err = 0, dur = 1;
     if (h && h.key === key && playing && h.playing) {
-      // Small corrections are blended in, so the waveform does not jitter on every beat.
-      const pred = headMs(h, now);
-      if (Math.abs(ms - pred) < 150) ms = pred + (ms - pred) * 0.25;
+      // Up to 1.5 s off: glide (a seek, a cue jump or a loop is bigger and jumps).
+      const e = headMs(h, now) - ms;
+      if (Math.abs(e) < 1500) { err = e; dur = Math.max(200, Math.abs(e) * 1.5); }
     }
-    heads[d.number] = { raw: d.playhead_ms, ms, t: now, speed, playing, key };
+    heads[d.number] = { raw: d.playhead_ms, ms, t: now, speed, playing, key, err, dur };
   }
 }
 
@@ -2333,39 +2342,44 @@ function lowerBound(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m
 const cueColor = c => c.color || (c.hot ? "#3ccf7a" : c.loop_ms != null ? "#f08c29" : "#ef5350");
 const cueName = c => c.hot ? String.fromCharCode(64 + c.hot) : c.loop_ms != null ? "L" : "M";
 
-function drawDetail(c, d, t, pos, big) {
-  const [g, W, H] = fit(c);
-  if (pos == null) { g.fillStyle = "#a8a3ad"; g.font = "12px system-ui"; g.fillText(t ? "Waiting for the playhead…" : (d.meta && d.meta.note) || "", 10, H / 2 + 4); return; }
-  const span = big ? 16000 : 10000, start = pos - span * 0.35, px = span / W;
-  const x = ms => (ms - start) / px;
+// Detail view. The waveform, beat grid, phrases and cues of a track are painted once per view
+// size into tiles (TILE device pixels wide, on a grid fixed to the track); a frame only places
+// one or two tiles and draws the playhead and the phrase labels. That keeps the outline steady
+// while it scrolls (no resampling on every frame) and costs a couple of image copies instead of
+// a thousand strokes. A canvas whose picture would not change (player stopped, less than a
+// device pixel moved) is not touched at all.
+const TILE = 2048;
+const tileCache = new WeakMap();  // track data -> Map(view key -> Map(tile index -> canvas))
+function paintDetail(g, W, H, start, px, d, t, big, step) {
+  const span = W * px, x = ms => (ms - start) / px;
   const band = big ? 18 : 9, mid = band + (H - band) / 2, amp = (H - band) / 2 - 2;
-  // Phrases on top.
+  // Phrases on top (labels come with the playhead, so they can stick to the left edge).
   if (t && t.grid && t.phrases.length) {
     for (const p of t.phrases) {
       const a = t.grid.ms[p.beat - 1], b = t.grid.ms[p.end - 1] ?? (t.grid.ms.at(-1) + 500);
       if (a == null || x(b) < 0 || x(a) > W) continue;
       g.fillStyle = phraseColor(p.kind); g.globalAlpha = 0.85; g.fillRect(x(a), 0, x(b) - x(a) - 1, band - 3); g.globalAlpha = 1;
-      if (big) { g.fillStyle = "#0e1014"; g.font = "600 12px system-ui"; g.fillText(p.label, Math.max(x(a), 0) + 5, 12); }
       if (p.fill != null && t.grid.ms[p.fill - 1] != null) { g.fillStyle = "#fff"; g.fillRect(x(t.grid.ms[p.fill - 1]), band - 3, x(b) - x(t.grid.ms[p.fill - 1]), 2); }
     }
   }
-  // Waveform, mirrored around the middle.
+  // Waveform, mirrored around the middle, one stroke per device pixel.
   const w = t && t.detail;
   if (w) {
-    for (let px0 = 0; px0 < W; px0++) {
-      const i0 = Math.floor((start + px0 * px) * 0.15), i1 = Math.max(i0 + 1, Math.floor((start + (px0 + 1) * px) * 0.15));
+    for (let px0 = 0; px0 < W; px0 += step) {
+      const i0 = Math.floor((start + px0 * px) * 0.15), i1 = Math.max(i0 + 1, Math.floor((start + (px0 + step) * px) * 0.15));
       if (i1 <= 0 || i0 >= w.columns) continue;
       let best = -1, bi = 0;
       for (let i = Math.max(0, i0); i < Math.min(w.columns, i1); i++) { const h = w.bytes[i * 4]; if (h > best) { best = h; bi = i; } }
       const [h, r, gg, b] = col(w, bi);
       g.fillStyle = waveColor(w, r, gg, b);
-      g.fillRect(px0, mid - h * amp, 1, Math.max(1, h * amp * 2));
+      g.fillRect(px0, mid - h * amp, step, Math.max(step, h * amp * 2));
     }
   }
-  // Beat grid: bars brighter, bar numbers on the big view.
+  // Beat grid: bars brighter, bar numbers on the big view (from a little before the start, so a
+  // number cut at the left edge of a tile is drawn there too).
   if (t && t.grid) {
     const ms = t.grid.ms;
-    for (let i = Math.max(0, lowerBound(ms, start) - 1); i < ms.length && ms[i] <= start + span; i++) {
+    for (let i = Math.max(0, lowerBound(ms, start - 40 * px) - 1); i < ms.length && ms[i] <= start + span; i++) {
       const down = t.grid.bar[i] === 1, xx = Math.round(x(ms[i])) + 0.5;
       g.fillStyle = down ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.18)";
       g.fillRect(xx, band, 1, down ? H - band : 6);
@@ -2373,8 +2387,8 @@ function drawDetail(c, d, t, pos, big) {
       if (big && down) { g.fillStyle = "#a8a3ad"; g.font = "11px system-ui"; g.fillText(String(Math.floor(i / 4) + 1), xx + 3, H - 4); }
     }
   } else if (d.track_bpm) {
-    const step = 60000 / d.track_bpm;
-    for (let b = Math.ceil(start / step); b * step < start + span; b++) { g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(x(b * step), band, 1, H - band); }
+    const beat = 60000 / d.track_bpm;
+    for (let b = Math.ceil(start / beat); b * beat < start + span; b++) { g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(x(b * beat), band, 1, H - band); }
   }
   // Cues and loops.
   if (t) for (const cu of t.cues) {
@@ -2385,34 +2399,104 @@ function drawDetail(c, d, t, pos, big) {
     g.beginPath(); g.moveTo(a, band); g.lineTo(a + 14, band); g.lineTo(a + 14, band + 13); g.lineTo(a, band + 13); g.fill();
     g.fillStyle = "#0e1014"; g.font = "700 10px system-ui"; g.fillText(cueName(cu), a + 3, band + 10);
   }
-  if (!t) { g.fillStyle = "#a8a3ad"; g.font = "12px system-ui"; g.fillText(d.meta && d.meta.state === "loading" ? "Loading track data…" : (d.meta && d.meta.note) || "No track data", 10, H - 8); }
+}
+function detailTile(t, d, view, i, H, r, px, big) {
+  let views = tileCache.get(t);
+  if (!views) tileCache.set(t, views = new Map());
+  let tiles = views.get(view);
+  if (!tiles) {
+    views.set(view, tiles = new Map());
+    // Old sizes (the bar was made wider) go.
+    while (views.size > 3) views.delete(views.keys().next().value);
+  }
+  let c = tiles.get(i);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = TILE; c.height = Math.round(H * r);
+    const g = c.getContext("2d"), tw = TILE / r;
+    g.scale(r, r);
+    paintDetail(g, tw, H, i * tw * px, px, d, t, big, 1 / r);
+    tiles.set(i, c);
+    // Keep the tiles around the playhead only (a few MB each in the big view).
+    for (const k of [...tiles.keys()]) if (Math.abs(k - i) > 2) tiles.delete(k);
+  }
+  return c;
+}
+function drawDetail(c, d, t, pos, big) {
+  const r = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  const span = big ? 16000 : 10000, px = span / W;
+  // The view starts on a whole device pixel of a grid fixed to the track.
+  const shift = pos == null ? null : Math.round((pos - span * 0.35) / px * r);
+  const state = t ? "t" : `${d.meta && d.meta.state}|${d.meta && d.meta.note}|${d.track_bpm}`;
+  const sig = `${W}|${H}|${r}|${big}|${shift}|${d.meta && d.meta.key}|${state}`;
+  if (c._sig === sig) return;
+  c._sig = sig;
+  const [g] = fit(c);
+  if (pos == null) { g.fillStyle = "#a8a3ad"; g.font = "12px system-ui"; g.fillText(t ? "Waiting for the playhead…" : (d.meta && d.meta.note) || "", 10, H / 2 + 4); return; }
+  const start = shift / r * px, x = ms => (ms - start) / px;
+  if (t) {
+    const tw = TILE / r, view = `${px}|${H}|${r}|${big}`;
+    for (let i = Math.floor(start / (tw * px)); i * tw * px < start + span; i++)
+      g.drawImage(detailTile(t, d, view, i, H, r, px, big), i * tw - shift / r, 0, tw, H);
+    // Phrase labels, held at the left edge while their phrase runs.
+    if (big && t.grid) for (const p of t.phrases) {
+      const a = t.grid.ms[p.beat - 1], b = t.grid.ms[p.end - 1] ?? (t.grid.ms.at(-1) + 500);
+      if (a == null || x(b) < 0 || x(a) > W) continue;
+      g.fillStyle = "#0e1014"; g.font = "600 12px system-ui"; g.fillText(p.label, Math.max(x(a), 0) + 5, 12);
+    }
+  } else {
+    // No track data yet: only the beat grid from the BPM, painted directly.
+    paintDetail(g, W, H, start, px, d, null, big, 1);
+    g.fillStyle = "#a8a3ad"; g.font = "12px system-ui"; g.fillText(d.meta && d.meta.state === "loading" ? "Loading track data…" : (d.meta && d.meta.note) || "No track data", 10, H - 8);
+  }
   // Playhead.
-  g.fillStyle = "#fff"; g.fillRect(Math.round(x(pos)) - 1, 0, 3, H);
+  g.fillStyle = "#fff"; g.fillRect(Math.round(x(pos) * r) / r - 1, 0, 3, H);
 }
 
-function drawOverview(c, d, t, pos) {
-  const [g, W, H] = fit(c);
-  const len = t && t.detail ? t.detail.columns / 0.15 : t && t.duration_s ? t.duration_s * 1000 : trackLen(d);
-  if (!len) { g.fillStyle = "#a8a3ad"; g.font = "11px system-ui"; g.fillText(t ? "" : d.meta && d.meta.state === "loading" ? "Loading track data…" : "No track data", 8, H / 2 + 4); return; }
+// Overview: the whole track is painted once per size; a frame copies it and draws the played
+// part and the playhead, and only when the playhead moved by a device pixel.
+function overviewBase(c, d, t, len, W, H, r) {
+  const key = `${W}|${H}|${r}|${len}`;
+  if (c._base && c._base.key === key && c._base.t === t) return c._base.canvas;
+  const b = document.createElement("canvas");
+  b.width = Math.round(W * r); b.height = Math.round(H * r);
+  const g = b.getContext("2d");
+  g.scale(r, r);
   const x = ms => ms / len * W;
   const w = t && t.preview, bar = 4, base = H - bar - 1;
   if (w) {
     for (let px0 = 0; px0 < W; px0++) {
       const i = Math.min(w.columns - 1, Math.floor(px0 / W * w.columns));
-      const [h, r, gg, b] = col(w, i);
-      g.fillStyle = waveColor(w, r, gg, b);
+      const [h, rr, gg, bb] = col(w, i);
+      g.fillStyle = waveColor(w, rr, gg, bb);
       g.fillRect(px0, base - h * (base - 2), 1, Math.max(1, h * (base - 2)));
     }
   }
   if (t && t.grid) for (const p of t.phrases) {
-    const a = t.grid.ms[p.beat - 1], b = t.grid.ms[p.end - 1] ?? len;
+    const a = t.grid.ms[p.beat - 1], e = t.grid.ms[p.end - 1] ?? len;
     if (a == null) continue;
-    g.fillStyle = phraseColor(p.kind); g.fillRect(x(a), H - bar, x(b) - x(a) - 1, bar);
+    g.fillStyle = phraseColor(p.kind); g.fillRect(x(a), H - bar, x(e) - x(a) - 1, bar);
   }
   if (t) for (const cu of t.cues) { g.fillStyle = cueColor(cu); g.fillRect(x(cu.ms), 0, 2, 6); }
-  if (pos != null) {
-    g.fillStyle = "rgba(11,13,16,.55)"; g.fillRect(0, 0, x(pos), H);
-    g.fillStyle = "#fff"; g.fillRect(Math.round(x(pos)) - 1, 0, 2, H);
+  c._base = { key, t, canvas: b };
+  return b;
+}
+function drawOverview(c, d, t, pos) {
+  const r = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  const len = t && t.detail ? t.detail.columns / 0.15 : t && t.duration_s ? t.duration_s * 1000 : trackLen(d);
+  const at = pos != null && len ? Math.round(pos / len * W * r) : null;
+  const sig = `${W}|${H}|${r}|${len}|${at}|${d.meta && d.meta.key}|${t ? "t" : d.meta && d.meta.state}`;
+  if (c._sig === sig) return;
+  c._sig = sig;
+  const [g] = fit(c);
+  if (!len) { g.fillStyle = "#a8a3ad"; g.font = "11px system-ui"; g.fillText(t ? "" : d.meta && d.meta.state === "loading" ? "Loading track data…" : "No track data", 8, H / 2 + 4); return; }
+  g.drawImage(overviewBase(c, d, t, len, W, H, r), 0, 0, W, H);
+  if (at != null) {
+    const xp = at / r;
+    g.fillStyle = "rgba(11,13,16,.55)"; g.fillRect(0, 0, xp, H);
+    g.fillStyle = "#fff"; g.fillRect(xp - 1, 0, 2, H);
   }
 }
 
@@ -2663,8 +2747,14 @@ function mountTl(el) {
   if (node.parentNode !== el) el.appendChild(node);
   return node;
 }
+// At most about 60 frames per second (a 120 Hz screen would double the work for nothing), none
+// while the page is hidden.
+let tlLast = 0;
 function drawTimelines() {
+  requestAnimationFrame(drawTimelines);
   const now = performance.now();
+  if (document.hidden || now - tlLast < 15) return;
+  tlLast = now;
   if (last) document.querySelectorAll("[data-tl]").forEach(el => {
     if (!el.offsetParent) return;
     const d = last.cdj.devices[el.dataset.tl];
@@ -2676,7 +2766,6 @@ function drawTimelines() {
     if (over) drawOverview(over, d, t, pos);
   });
   if (tab === "autopilot") drawAutopilot();
-  requestAnimationFrame(drawTimelines);
 }
 requestAnimationFrame(drawTimelines);
 
