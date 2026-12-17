@@ -2455,7 +2455,9 @@ function drawDetail(c, d, t, pos, big) {
 }
 
 // Overview: the whole track is painted once per size; a frame copies it and draws the played
-// part and the playhead, and only when the playhead moved by a device pixel.
+// part and the playhead, when the playhead moved by a quarter device pixel. A pixel here is a
+// third of a second of the track: snapped to whole pixels the playhead would stand still and
+// then jump, at sub-pixel positions the smoothing moves it evenly.
 function overviewBase(c, d, t, len, W, H, r) {
   const key = `${W}|${H}|${r}|${len}`;
   if (c._base && c._base.key === key && c._base.t === t) return c._base.canvas;
@@ -2486,7 +2488,7 @@ function drawOverview(c, d, t, pos) {
   const r = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
   if (!W || !H) return;
   const len = t && t.detail ? t.detail.columns / 0.15 : t && t.duration_s ? t.duration_s * 1000 : trackLen(d);
-  const at = pos != null && len ? Math.round(pos / len * W * r) : null;
+  const at = pos != null && len ? Math.round(pos / len * W * r * 4) : null;
   const sig = `${W}|${H}|${r}|${len}|${at}|${d.meta && d.meta.key}|${t ? "t" : d.meta && d.meta.state}`;
   if (c._sig === sig) return;
   c._sig = sig;
@@ -2494,7 +2496,7 @@ function drawOverview(c, d, t, pos) {
   if (!len) { g.fillStyle = "#a8a3ad"; g.font = "11px system-ui"; g.fillText(t ? "" : d.meta && d.meta.state === "loading" ? "Loading track data…" : "No track data", 8, H / 2 + 4); return; }
   g.drawImage(overviewBase(c, d, t, len, W, H, r), 0, 0, W, H);
   if (at != null) {
-    const xp = at / r;
+    const xp = at / r / 4;
     g.fillStyle = "rgba(11,13,16,.55)"; g.fillRect(0, 0, xp, H);
     g.fillStyle = "#fff"; g.fillRect(xp - 1, 0, 2, H);
   }
@@ -2733,7 +2735,9 @@ function drawAutopilot() {
   const stepS = len > 600000 ? 60 : 30;
   for (let s = 0; s * 1000 <= len; s += stepS) { g.fillRect(x(s * 1000), H - 22, 1, 5); g.fillText(mmss(s * 1000), x(s * 1000), H - 6); }
   if (pos != null) {
-    g.fillStyle = "#fff"; g.fillRect(Math.round(x(pos)) - 1, T - 6, 3, B - T + 14);
+    // Not rounded to a pixel: over a whole track one pixel is a third of a second, so a rounded
+    // playhead stands still and then jumps.
+    g.fillStyle = "#fff"; g.fillRect(x(pos) - 1.5, T - 6, 3, B - T + 14);
     const v = ap.view;
     if (v.look && r.on) { g.font = "600 12px system-ui"; g.textAlign = x(pos) > R - 160 ? "right" : "left"; g.fillStyle = "#e6e8eb"; g.fillText("▸ " + v.look.replace(r.prefix, "") + (v.cue != null ? ` · cue ${fmtNum(v.cue)}` : ""), x(pos) + (g.textAlign === "left" ? 8 : -8), T + 12); }
     $("ap-ov-pos").textContent = `Player ${d.number} · ${mmss(pos)} / ${mmss(len)}`;
