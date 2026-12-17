@@ -287,9 +287,10 @@
   html:not(.barmode) #bar { display: none; }
   #bar { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 6px 18px; box-sizing: border-box; border: 1px solid #6b5420; user-select: none; -webkit-user-select: none; cursor: default; }
   #bar .r1 { display: flex; align-items: center; gap: 12px; min-height: 38px; }
-  #bar .main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  #bar .main { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  #bar .wv { flex: 1 1 0; min-width: 80px; display: flex; } #bar.fit .wv { display: none; }
   #bar .r2[hidden] { display: none; }
-  #bar.fit { width: max-content; } #bar.fit .main { flex: none; } #bar.fit .nx { width: 132px; } #bar.fit .trk2 { max-width: 300px; } #bar.fit .r2 .tl { min-width: 140px; }
+  #bar.fit { width: max-content; } #bar.fit .main { flex: none; } #bar.fit .trk2 { max-width: 300px; } #bar.fit .r2 .tl { min-width: 140px; }
   #bar.fit .rs { display: none; }
   #bar .r2 { display: flex; align-items: center; gap: 12px; height: 16px; }
   #bar .trk2 { flex: 0 1 auto; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
@@ -303,10 +304,11 @@
   #bar .b4 { flex: none; display: grid; grid-template-columns: repeat(4, 26px); gap: 4px; }
   #bar .b4 i { height: 22px; border-radius: 3px; background: #211e25; } #bar .b4 i.past { background: #3c3349; } #bar .b4 i.on { background: var(--accent); } #bar .b4 i.on.down { background: var(--warn); }
   #bar .b8 { flex: none; display: grid; grid-template-columns: repeat(8, 8px); gap: 2px; } #bar .b8 i { height: 6px; border-radius: 2px; background: #211e25; } #bar .b8 i.on { background: #8a6cff; }
-  #bar .nx { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 14px; }
+  /* Fixed width: a waveform that changed width with the phrase name would change its scale. */
+  #bar .nx { flex: none; width: 140px; min-width: 0; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 14px; }
   #bar .nx > * { flex: none; } #bar .nx .nn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #bar .nx b { font-family: var(--mono); }
   #bar .nx .k { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
-  #bar .tl { flex: 1 1 0; min-width: 80px; gap: 3px; }
+  #bar .tl { flex: 1 1 0; min-width: 0; gap: 3px; }
   #bar .tl canvas.detail { height: 38px; border-radius: 4px; } #bar .tl canvas.over { height: 16px; border-radius: 3px; }
   #bar .fill { flex: 1; }
   #bar .msg { flex: 1; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -314,7 +316,7 @@
   #bar .btns { flex: none; display: flex; gap: 4px; }
   #bar .btns button { min-height: 22px; width: 24px; padding: 0; font-size: 12px; color: var(--muted); background: #1b1c21; border-color: #383a42; }
   #bar .btns button.on { color: var(--accent); border-color: #6b5420; }
-  @media (max-width: 760px) { #bar:not(.fit) .b8 { display: none; } #bar:not(.fit) .b4 { grid-template-columns: repeat(4, 16px); } #bar:not(.fit) .bpm { font-size: 22px; } }
+  @media (max-width: 760px) { #bar:not(.fit) .b8 { display: none; } #bar:not(.fit) .b4 { grid-template-columns: repeat(4, 16px); } #bar:not(.fit) .bpm { font-size: 22px; } #bar:not(.fit) .nx { width: 110px; } }
   .lv-tools { display: flex; justify-content: flex-end; }
 
   /* One set of controls everywhere: same height, border and radius; on/off is always a switch. */
@@ -2196,8 +2198,7 @@ function renderBar(st, hs) {
     body = `<span class="tag${master ? "" : " nm"}" title="${master ? "Tempo master" : "Playing, not master"}: ${esc(m.name)}">P${m.number}</span>
       <span class="bpm">${m.bpm != null ? m.bpm.toFixed(2) : "&ndash;"}</span>
       <span class="b4">${b4}</span><span class="b8" title="Bar in the 8-bar phrase grid">${b8}</span>
-      <span class="nx">${nx}</span>
-      ${m.track && barWave ? `<div class="tl" data-tl="${m.number}" data-size="barwave"></div>` : `<span class="fill"></span>`}`;
+      <span class="nx">${nx}</span>`;
     if (m.track && barOverview) {
       const me = m.meta && m.meta.state === "ok" ? m.meta : null;
       const trk = me ? `<b>${esc(me.title || "Unknown title")}</b>${me.artist ? " · " + esc(me.artist) : ""}` : esc((m.meta && m.meta.note) || "");
@@ -2208,6 +2209,9 @@ function renderBar(st, hs) {
   const tip = probs.length ? probs.map(h => `${h.name}: ${h.detail}`).join("\n") : "All good";
   const el = $("bar");
   setHtml(el.querySelector(".main"), body);
+  // The waveform has its own box that only changes with the player: redrawing the line on
+  // every beat would take the canvas out and put it back each time, a hitch per beat.
+  setHtml(el.querySelector(".wv"), m && m.track && barWave ? `<div class="tl" data-tl="${m.number}" data-size="barwave"></div>` : "");
   const r2 = el.querySelector(".r2");
   setHtml(r2, row2);
   r2.hidden = !row2;
@@ -2225,7 +2229,7 @@ function renderBar(st, hs) {
 if (BAR) {
   const el = $("bar");
   el.innerHTML = `<span class="grip" title="Drag to move"></span>
-    <div class="r1"><div class="main"></div>
+    <div class="r1"><div class="main"></div><div class="wv"></div>
       <span class="hd dot" data-bar="show"></span>
       <span class="btns"><button data-bar="wave" title="Waveform around the playhead">∿</button><button data-bar="overview" title="Second line: song, artist and the whole track">▭</button><button data-bar="close" title="Close the live bar">✕</button></span></div>
     <div class="r2" hidden></div>
@@ -2266,9 +2270,11 @@ function trackLine(d, cls) {
 
 // Playhead per player: the server's value, moved on locally between updates.
 const heads = {};
-// A correction from the player is spread over a short time instead of jumping: the shown head
-// starts where it was and reaches the player's value after `dur` ms. Never runs backwards:
-// dur is at least 1.5 x the error, so the head at most slows down to a third.
+// A correction from the player is spread out instead of jumping: the shown head starts where it
+// was and reaches the player's value after `dur` ms. Spread over at least 600 ms, the usual
+// network jitter of 10–30 ms changes the scroll speed by a few percent at most, which the eye
+// does not see; below 4 ms nothing is corrected. dur is at least 3 x the error, so the head never
+// runs backwards and at most slows down to two thirds.
 function headMs(h, now) {
   const dt = now - h.t;
   return h.ms + (h.playing ? Math.min(dt, 1500) * h.speed : 0) + (h.err ? h.err * Math.max(0, 1 - dt / h.dur) : 0);
@@ -2284,7 +2290,8 @@ function noteHeads(st) {
     if (h && h.key === key && playing && h.playing) {
       // Up to 1.5 s off: glide (a seek, a cue jump or a loop is bigger and jumps).
       const e = headMs(h, now) - ms;
-      if (Math.abs(e) < 1500) { err = e; dur = Math.max(200, Math.abs(e) * 1.5); }
+      if (Math.abs(e) < 4) { h.raw = d.playhead_ms; h.speed = speed; continue; }
+      if (Math.abs(e) < 1500) { err = e; dur = Math.max(600, Math.abs(e) * 3); }
     }
     heads[d.number] = { raw: d.playhead_ms, ms, t: now, speed, playing, key, err, dur };
   }
@@ -2437,8 +2444,15 @@ function drawDetail(c, d, t, pos, big) {
   const start = shift / r * px, x = ms => (ms - start) / px;
   if (t) {
     const tw = TILE / r, view = `${px}|${H}|${r}|${big}`;
-    for (let i = Math.floor(start / (tw * px)); i * tw * px < start + span; i++)
+    let i = Math.floor(start / (tw * px));
+    for (; i * tw * px < start + span; i++)
       g.drawImage(detailTile(t, d, view, i, H, r, px, big), i * tw - shift / r, 0, tw, H);
+    // Paint the next tile right after this frame, not in the frame that first needs it.
+    const views = tileCache.get(t), tiles = views && views.get(view);
+    if (tiles && !tiles.has(i) && !tiles.pending) {
+      tiles.pending = true;
+      setTimeout(() => { tiles.pending = false; detailTile(t, d, view, i, H, r, px, big); }, 0);
+    }
     // Phrase labels, held at the left edge while their phrase runs.
     if (big && t.grid) for (const p of t.phrases) {
       const a = t.grid.ms[p.beat - 1], b = t.grid.ms[p.end - 1] ?? (t.grid.ms.at(-1) + 500);
@@ -2755,11 +2769,13 @@ function mountTl(el) {
 }
 // At most about 60 frames per second (a 120 Hz screen would double the work for nothing), none
 // while the page is hidden.
+// Positions are taken at the frame's own time (the rAF timestamp), not at whenever the code runs,
+// so the scroll steps are even from frame to frame.
 let tlLast = 0;
-function drawTimelines() {
+function drawTimelines(frame) {
   requestAnimationFrame(drawTimelines);
-  const now = performance.now();
-  if (document.hidden || now - tlLast < 15) return;
+  const now = frame || performance.now();
+  if (document.hidden || now - tlLast < 12) return;
   tlLast = now;
   if (last) document.querySelectorAll("[data-tl]").forEach(el => {
     if (!el.offsetParent) return;
