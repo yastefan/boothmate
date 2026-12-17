@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boothmate</title>
+<script>if (new URLSearchParams(location.search).has("bar")) document.documentElement.classList.add("barmode");</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' xmlns:c2pa='http://c2pa.org/manifest'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231c1d22'/%3E%3Cstop offset='1' stop-color='%230b0c0e'/%3E%3C/linearGradient%3E%3Cpattern id='g' width='32' height='32' patternUnits='userSpaceOnUse'%3E%3Cpath d='M32 0H0V32' fill='none' stroke='%23fff' stroke-opacity='.05' stroke-width='2'/%3E%3C/pattern%3E%3Cfilter id='glow' x='-80%25' y='-80%25' width='260%25' height='260%25'%3E%3CfeGaussianBlur stdDeviation='9'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url%28%23bg%29'/%3E%3Crect width='512' height='512' rx='112' fill='url%28%23g%29'/%3E%3Crect x='6' y='6' width='500' height='500' rx='106' fill='none' stroke='%23fff' stroke-opacity='.08' stroke-width='4'/%3E%3Cg transform='translate%280 -40%29'%3E%3Cg transform='translate%28256 340%29 scale%281.0%29 translate%28-256 -340%29 translate%280 0%29'%3E%3Cpath fill='none' stroke='%23eeeae2' stroke-width='16' stroke-linejoin='round' stroke-linecap='round' d='M128 340 L136 182 Q138 160 156 174 L222 230 Q256 222 290 230 L356 174 Q374 160 376 182 L384 340'/%3E%3Cpath d='M162 290 Q200 250 238 290 Q200 330 162 290 Z' fill='%23ffb547' filter='url%28%23glow%29' opacity='.8'/%3E%3Cpath d='M162 290 Q200 250 238 290 Q200 330 162 290 Z' fill='%23ffb547'/%3E%3Cellipse cx='200' cy='290' rx='6' ry='18' fill='%230d0e10'/%3E%3Cpath d='M274 290 Q312 250 350 290 Q312 330 274 290 Z' fill='%23ffb547' filter='url%28%23glow%29' opacity='.8'/%3E%3Cpath d='M274 290 Q312 250 350 290 Q312 330 274 290 Z' fill='%23ffb547'/%3E%3Cellipse cx='312' cy='290' rx='6' ry='18' fill='%230d0e10'/%3E%3C/g%3E%3Cpath d='M70 344 H442' stroke='%23eeeae2' stroke-width='16' stroke-linecap='round'/%3E%3Cpath d='M124 362 V430' stroke='%23eeeae2' stroke-opacity='0.3' stroke-width='8' stroke-linecap='round'/%3E%3Crect x='102.0' y='398' width='44' height='22' rx='5' fill='%23eeeae2'/%3E%3Cpath d='M190 362 V430' stroke='%23eeeae2' stroke-opacity='0.3' stroke-width='8' stroke-linecap='round'/%3E%3Crect x='168.0' y='380' width='44' height='22' rx='5' fill='%23eeeae2'/%3E%3Cpath d='M256 362 V430' stroke='%23eeeae2' stroke-opacity='0.3' stroke-width='8' stroke-linecap='round'/%3E%3Crect x='234.0' y='406' width='44' height='22' rx='5' fill='%23ffb547'/%3E%3Cpath d='M322 362 V430' stroke='%23eeeae2' stroke-opacity='0.3' stroke-width='8' stroke-linecap='round'/%3E%3Crect x='300.0' y='372' width='44' height='22' rx='5' fill='%23eeeae2'/%3E%3Cpath d='M388 362 V430' stroke='%23eeeae2' stroke-opacity='0.3' stroke-width='8' stroke-linecap='round'/%3E%3Crect x='366.0' y='392' width='44' height='22' rx='5' fill='%23eeeae2'/%3E%3C/g%3E%3Cmetadata%3E%3Cc2pa:manifest%3EAAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4YWJmNWE4OC0zMDhjLTQ1Y2UtOTQxZS01ZDFkNWIxNmRhODIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaEyQ040aexSh5RmESpMbnd4AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDoyYTA3NDU2Mi1iYmExLTQ5OTQtOWUxOC05ZDZjOGU0MTBmZTNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNotIdyrk6XZd27nTlaEahzXAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggeP/M8Kewwc1yD4SVubDjQw/QOFvFiDJUYYtiGmR2KKikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaD5xDGMigU5Iji8NcnwBEaQAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIIICIZD1JYL3pYsobzWB9d5C2WFcr29y47jbrw0vlFyCZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQnZZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjhhYmY1YTg4LTMwOGMtNDVjZS05NDFlLTVkMWQ1YjE2ZGE4Mi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjAwMTBiZTc4LWRhYjUtNDJlMi05YjYzLWMzZDAxNThjNWU1YXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCB4/8zwp7DBzXIPhJW5sONDD9A4W8WIMlRhi2IaZHYoqKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggVhkDfkUxQBQIAuDC0F1ssIbbMI9bzoC5Yn89Md0MFruiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgglFtlE76plu7sHg07jbpbcC8nAQVHvTggAsns11W5Fgd0Y2xhaW1fZ2VuZXJhdG9yX2luZm%2BjZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj%2BOPEz5o%2BnMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1%2BUCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9%2B1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQBCrd1tgqeO5vh/FdtNm6Ck/WzHrjYp3p6ru2np1ViGyV2qGMNeKKlgZaABTR9OGsb%2B%2BEn6L2DW52Xad30cNukc=%3C/c2pa:manifest%3E%3C/metadata%3E%3C/svg%3E">
 <style>
   :root {
@@ -280,6 +281,32 @@
   .checks div { display: flex; gap: 10px; align-items: baseline; }
   .checks b { font-weight: 600; min-width: 290px; }
   .lv-empty { color: var(--muted); font-size: 18px; padding: 40px 0; text-align: center; }
+  /* Live bar: the small always-on-top window (index.html?bar). Only #bar is shown there. */
+  html.barmode, html.barmode body { background: var(--bg); overflow: hidden; }
+  html.barmode body > :not(#bar) { display: none !important; }
+  html:not(.barmode) #bar { display: none; }
+  #bar { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 18px; min-height: 52px; box-sizing: border-box; border: 1px solid #6b5420; user-select: none; -webkit-user-select: none; cursor: default; }
+  #bar .grip { position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: repeating-linear-gradient(0deg, #3a3640 0 2px, transparent 2px 5px); cursor: move; }
+  #bar .rs { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+  #bar .tag { flex: none; font: 700 11px var(--mono); color: #111; background: var(--accent); border-radius: 3px; padding: 2px 6px; }
+  #bar .tag.nm { background: #d0ccc3; }
+  #bar .bpm { flex: none; font: 700 28px/1 var(--mono); font-variant-numeric: tabular-nums; }
+  #bar .b4 { flex: none; display: grid; grid-template-columns: repeat(4, 26px); gap: 4px; }
+  #bar .b4 i { height: 22px; border-radius: 3px; background: #211e25; } #bar .b4 i.past { background: #3c3349; } #bar .b4 i.on { background: var(--accent); } #bar .b4 i.on.down { background: var(--warn); }
+  #bar .b8 { flex: none; display: grid; grid-template-columns: repeat(8, 8px); gap: 2px; } #bar .b8 i { height: 6px; border-radius: 2px; background: #211e25; } #bar .b8 i.on { background: #8a6cff; }
+  #bar .nx { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; } #bar .nx b { font-family: var(--mono); }
+  #bar .nx .k { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+  #bar .tl { flex: 1 1 0; min-width: 80px; gap: 3px; }
+  #bar .tl canvas.detail { height: 38px; border-radius: 4px; } #bar .tl canvas.over { height: 14px; border-radius: 3px; }
+  #bar.nooverview .tl canvas.over { display: none; }
+  #bar .msg { flex: 1; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar .hd { flex: none; width: 12px; height: 12px; border-radius: 2px; cursor: pointer; }
+  #bar .btns { flex: none; display: flex; gap: 4px; }
+  #bar .btns button { min-height: 22px; width: 24px; padding: 0; font-size: 12px; color: var(--muted); background: #1b1c21; border-color: #383a42; }
+  #bar .btns button.on { color: var(--accent); border-color: #6b5420; }
+  @media (max-width: 760px) { #bar .b8 { display: none; } #bar .b4 { grid-template-columns: repeat(4, 16px); } #bar .bpm { font-size: 22px; } #bar { gap: 8px; } }
+  .lv-tools { display: flex; justify-content: flex-end; }
+
   /* One set of controls everywhere: same height, border and radius; on/off is always a switch. */
   button, select, input:not([type]), input[type=number] { min-height: 30px; background: #242228; border: 1px solid #3c3841; border-radius: 6px; color: var(--text); font: inherit; }
   button { padding: 0 12px; }
@@ -932,6 +959,7 @@ Boothmate</h1>
     </div>
   </section>
 </main>
+<div id="bar"></div>
 <footer class="foot"><span>Boothmate {{version}} · GPL-3.0</span><a id="foot-update" class="upd" href="#status" hidden></a><a href="https://github.com/yastefan/boothmate">Source &amp; guide</a><a class="fl" href="https://www.freudundlight.de/">made with love by <svg class="fl-mark" role="img" viewBox="0 22 494 112" aria-label="freud &amp; light"><defs><filter id="fl-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter></defs><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="fl-glow" stroke-width="9" filter="url(#fl-glow)" d="M302,100 L267,63 C259,55 262,38 275,38 C288,38 291,55 280,62 L265,73 C254,81 257,100 276,100 C289,100 296,90 299,76"/><path class="fl-text" d="M18,100 V52 A16 16 0 0 1 34,36 H40 M10,60 H32 M52,100 V60 M52,82 A20 20 0 0 1 72,60 H76 M88,80 H128 A20 20 0 1 0 122.14,94.14 M140,60 V80 A20 20 0 0 0 180,80 M180,60 V100 M232,80 A20 20 0 1 0 192,80 A20 20 0 1 0 232,80 M232,36 V100 M332,36 V100 M344,60 V100 M344,45 v0.01 M396,80 A20 20 0 1 0 356,80 A20 20 0 1 0 396,80 M396,60 V106 A18 18 0 0 1 378,124 H362 M408,36 V100 M408,80 A20 20 0 0 1 448,80 V100 M468,44 V90 A10 10 0 0 0 478,100 H484 M460,60 H484"/><path class="fl-amp" d="M302,100 L267,63 C259,55 262,38 275,38 C288,38 291,55 280,62 L265,73 C254,81 257,100 276,100 C289,100 296,90 299,76"/></g></svg></a></footer>
 <div id="ask" class="askbg" hidden><div class="askbox" role="dialog" aria-modal="true">
   <p id="ask-msg"></p><input id="ask-input" hidden><p id="ask-hint" class="muted" hidden></p>
@@ -1042,6 +1070,7 @@ function seqState(s) {
 }
 
 function render(st) {
+  if (BAR) { last = st; noteHeads(st); renderBar(st, health(st)); return; }
   last = st;
   hotTick(st.midi.last_input);
   noteHeads(st);
@@ -2120,8 +2149,69 @@ function renderLive(st, hs) {
   const first = probs.find(h => h.level === "bad") || probs[0];
   const strip = `<a class="lv-health" href="#status">${hs.filter(h => h.level !== "off").map(h => `<span><span class="dot ${h.level}"></span>${esc(h.name)}</span>`).join("")}
     <span class="msg ${first ? "lv-" + first.level : "lv-ok"}">${first ? `${esc(first.name)}: ${esc(first.detail)} · details` : "All good"}</span></a>`;
-  setHtml($("live"), `<div class="lv-wrap">${main}${others || tcs ? `<div class="lv-side">${others}${tcs}</div>` : ""}</div>${strip}`);
+  const tools = window.ipc ? `<div class="lv-tools"><button data-bar-toggle title="A small window with the tempo master and its waveform that stays on top of grandMA3. Also in the tray menu.">Live bar (always on top)</button></div>` : "";
+  setHtml($("live"), `${tools}<div class="lv-wrap">${main}${others || tcs ? `<div class="lv-side">${others}${tcs}</div>` : ""}</div>${strip}`);
 }
+
+// Live bar: index.html?bar in the small always-on-top window. One line: tempo master, beats,
+// next phrase, waveform (with the whole track below it, can be switched off) and a health dot.
+// The window moves and resizes through window.ipc; it sets its height from the page.
+const BAR = document.documentElement.classList.contains("barmode");
+let barOverview = (() => { try { return localStorage.getItem("boothmate.barOverview") !== "0"; } catch (e) { return true; } })();
+let barHeight = 0;
+const ipcSend = m => window.ipc && window.ipc.postMessage(m);
+function renderBar(st, hs) {
+  const c = st.cdj, players = Object.values(c.devices).filter(d => d.kind !== "mixer");
+  const m = (c.master != null && c.devices[c.master]) || players.find(d => d.playing) || null;
+  let body;
+  if (!st.modules.cdj) body = `<span class="msg">DJ Link is off. Switch it on in the CDJs tab.</span>`;
+  else if (!m) body = `<span class="msg">Waiting for a tempo master…</span>`;
+  else {
+    const bb = m.beat_in_bar;
+    const b4 = [1, 2, 3, 4].map(i => `<i class="${i === bb ? "on" + (i === 1 ? " down" : "") : bb && i < bb ? "past" : ""}"></i>`).join("");
+    const b8 = range(1, 8).map(i => `<i class="${m.bar_in_8 && i <= m.bar_in_8 ? "on" : ""}"></i>`).join("");
+    const ph = m.phrase;
+    const toPhrase = m.beat != null && bb ? (8 - (m.bar_in_8 || 1)) * 4 + (4 - bb) + 1 : null;
+    const nx = ph && ph.next ? `<i class="k" style="background:${phraseColor(ph.kind)}"></i>${esc(ph.next)} in <b>${ph.beats_left}</b>`
+      : ph && ph.kind !== "none" ? `<i class="k" style="background:${phraseColor(ph.kind)}"></i>${esc(ph.label)} · <b>${ph.beats_left}</b> left`
+      : m.beats_to_cue != null ? `Cue in <b>${m.beats_to_cue}</b>`
+      : toPhrase != null ? `Phrase in <b>${toPhrase}</b>` : "";
+    const master = c.master === m.number;
+    body = `<span class="tag${master ? "" : " nm"}" title="${master ? "Tempo master" : "Playing, not master"}: ${esc(m.name)}">P${m.number}</span>
+      <span class="bpm">${m.bpm != null ? m.bpm.toFixed(2) : "&ndash;"}</span>
+      <span class="b4">${b4}</span><span class="b8" title="Bar in the 8-bar phrase grid">${b8}</span>
+      <span class="nx">${nx}</span>
+      ${m.track ? `<div class="tl" data-tl="${m.number}" data-size="bar"></div>` : `<span class="msg"></span>`}`;
+  }
+  const lvl = worst(hs), probs = hs.filter(h => h.level === "bad" || h.level === "warn");
+  const tip = probs.length ? probs.map(h => `${h.name}: ${h.detail}`).join("\n") : "All good";
+  const el = $("bar");
+  el.classList.toggle("nooverview", !barOverview);
+  setHtml(el, `<span class="grip" title="Drag to move"></span>${body}
+    <span class="hd dot ${lvl === "off" ? "ok" : lvl}" data-bar="show" title="${esc(tip)}\nClick: open Boothmate"></span>
+    <span class="btns"><button data-bar="overview" class="${barOverview ? "on" : ""}" title="Whole track below the waveform">▭</button><button data-bar="close" title="Close the live bar">✕</button></span>
+    <span class="rs" title="Drag to resize"></span>`);
+  const h = Math.ceil(el.getBoundingClientRect().height);
+  if (h && h !== barHeight) { barHeight = h; ipcSend("height:" + h); }
+}
+if (BAR) {
+  const el = $("bar");
+  el.addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.target.closest("button,[data-bar]")) return;
+    e.preventDefault();
+    ipcSend(e.target.closest(".rs") ? "resize" : "drag");
+  });
+  el.addEventListener("click", e => {
+    const a = e.target.closest("[data-bar]");
+    if (!a) return;
+    if (a.dataset.bar === "overview") {
+      barOverview = !barOverview;
+      try { localStorage.setItem("boothmate.barOverview", barOverview ? "1" : "0"); } catch (err) {}
+      if (last) render(last);
+    } else ipcSend(a.dataset.bar);
+  });
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-bar-toggle]")) ipcSend("bar"); });
 
 // Track timeline: waveform, beat grid, rekordbox phrases and cues, drawn on canvases. --------------
 // The player cards and the live view only hold an empty <div data-tl>; the canvases live here and
@@ -2801,16 +2891,18 @@ $("update").onclick = $("update-new").onclick = e => {
   else post("/api/modules", { update_check: a.dataset.upd === "on" });
 };
 
+setInterval(() => last && render(last), 1000);
+if (!BAR) {
 buildTestController();
 let startTab = location.hash.slice(1);
 try { startTab = startTab || localStorage.getItem("boothmate.tab"); } catch (e) {}
 showTab(startTab || "status");
-setInterval(() => last && render(last), 1000);
 pollLog();
 setInterval(pollLog, 2000);
 loadPlugin();
 loadNetwork();
 loadPresets();
+}
 try { $("empty-rows").checked = localStorage.getItem("boothmate.emptyRows") !== "0"; } catch {}
 $("empty-rows").onchange = () => { try { localStorage.setItem("boothmate.emptyRows", $("empty-rows").checked ? "1" : "0"); } catch {} last && render(last); };
 $("resync").onclick = () => fetch("/api/resync", { method: "POST" });

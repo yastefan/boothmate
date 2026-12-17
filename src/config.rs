@@ -90,6 +90,9 @@ token = ""
 # Open the Boothmate window (macOS, Windows). Off = only the web UI; open it in a browser.
 # The web UI is always there too, also with the window.
 window = true
+# The live bar (Live tab or tray menu) remembers where it was and whether it was open.
+live_bar = []
+live_bar_open = false
 
 [updates]
 # Look up the newest release on GitHub and show a hint with a download link when there is one.
@@ -237,6 +240,11 @@ pub struct Web {
     pub token: String,
     /// Show the web UI in a native window (macOS, Windows).
     pub window: bool,
+    /// Live bar (small always-on-top window): `[x, y, width]` in logical pixels, empty = not
+    /// placed yet. Saved by the window when the bar closes or Boothmate quits.
+    pub live_bar: Vec<f64>,
+    /// The live bar was open when Boothmate quit: open it again on start.
+    pub live_bar_open: bool,
 }
 
 impl Default for Osc {
@@ -276,6 +284,8 @@ impl Default for Web {
             listen: "127.0.0.1:8088".into(),
             token: String::new(),
             window: true,
+            live_bar: vec![],
+            live_bar_open: false,
         }
     }
 }
@@ -327,6 +337,15 @@ mod tests {
         assert_eq!(c.web.listen, "0.0.0.0:80");
         assert!(c.web.window && c.updates.check);
         assert_eq!(c.osc.listen, "127.0.0.1:9001");
+    }
+
+    #[test]
+    fn live_bar_place() {
+        let c: Config = toml::from_str("[web]\nlive_bar = [40, 30.5, 900]\nlive_bar_open = true").unwrap();
+        assert_eq!(c.web.live_bar, vec![40.0, 30.5, 900.0]);
+        assert!(c.web.live_bar_open);
+        let c: Config = toml::from_str("").unwrap();
+        assert!(c.web.live_bar.is_empty() && !c.web.live_bar_open);
     }
 }
 
