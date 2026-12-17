@@ -63,6 +63,14 @@ if (window.BOOTHMATE_APP) document.documentElement.classList.add("app", "app-" +
   .plugin-ver { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   .plugin-manual { margin-top: 10px; } .plugin-manual summary { cursor: pointer; }
   .plugin-steps { margin: 8px 0 0; padding-left: 22px; } .plugin-steps li { margin: 6px 0; } .plugin-steps table { margin: 6px 0; color: var(--text); }
+  /* Library rows stack in the narrow plugin card: label, full path (wraps), then state + button. */
+  #plugin-libs, #plugin-libs tbody { display: block; }
+  #plugin-libs tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; }
+  #plugin-libs tr + tr { border-top: 1px solid var(--line); }
+  #plugin-libs td { display: block; padding: 0; border: 0; }
+  #plugin-libs td:nth-child(-n+2) { flex-basis: 100%; }
+  #plugin-libs td:nth-child(4) { margin-left: auto; }
+  .card code { overflow-wrap: anywhere; }
   .weburl a { color: var(--accent); }
   .update { margin: -6px 2px 14px; } .update a { color: var(--accent); } .update.new { color: var(--text); background: #2a2210; border: 1px solid #6b5420; border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
   .update .how { margin-top: 6px; color: var(--muted); } .update code { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
@@ -80,7 +88,7 @@ if (window.BOOTHMATE_APP) document.documentElement.classList.add("app", "app-" +
   select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 2px 4px; }
   .tc { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
   .strip { width: 64px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .lcd { width: 64px; height: 20px; background: #0c1a12; color: #8ef0b0; font: 11px/20px ui-monospace, monospace; text-align: center; border-radius: 3px; overflow: hidden; white-space: nowrap; }
+  .lcd { width: 64px; height: 20px; background: #0c1a12; color: #8ef0b0; font: 11px/20px ui-monospace, monospace; text-align: center; border-radius: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 2px; box-sizing: border-box; }
   .pad { width: 48px; height: 36px; border-radius: 6px; border: 1px solid #000; background: #222; cursor: pointer; touch-action: none; }
   .pad.down { outline: 2px solid var(--text); }
   .fbox { width: 36px; height: 150px; position: relative; }
@@ -280,8 +288,8 @@ if (window.BOOTHMATE_APP) document.documentElement.classList.add("app", "app-" +
   .lv-health .msg { margin-left: auto; font-weight: 600; }
   @media (max-width: 700px) { header { position: static; } }
   .checks { display: flex; flex-direction: column; gap: 6px; }
-  .checks div { display: flex; gap: 10px; align-items: baseline; }
-  .checks b { font-weight: 600; min-width: 290px; }
+  .checks div { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+  .checks b { font-weight: 600; min-width: min(290px, 100%); }
   .lv-empty { color: var(--muted); font-size: 18px; padding: 40px 0; text-align: center; }
   /* Live bar: the small always-on-top window (index.html?bar). Only #bar is shown there. */
   html.barmode, html.barmode body { background: var(--bg); overflow: hidden; }
@@ -645,6 +653,10 @@ if (window.BOOTHMATE_APP) document.documentElement.classList.add("app", "app-" +
   .tcrow { display: flex; gap: 10px; }
   .strip { width: 68px; }
   .lcd { width: 68px; border-radius: 2px; }
+  @media (max-width: 560px) {
+    .tcrow { gap: 6px; } .strip, .lcd { width: 54px; } .tcgrp { padding: 6px 8px 8px; }
+    .bgrid { grid-template-columns: repeat(var(--cols, 5), minmax(60px, 1fr)); gap: 4px; }
+  }
   .pad { border-radius: 3px; width: 52px; }
   .knob { width: 46px; height: 46px; } .knob span { width: 34px; height: 34px; font: 11px var(--mono); }
   .small { font-family: var(--mono); }
@@ -664,12 +676,19 @@ if (window.BOOTHMATE_APP) document.documentElement.classList.add("app", "app-" +
   html.app :is(a, button, summary, label) { cursor: default; }
   html.app header { position: relative; flex: none; flex-wrap: nowrap; }
   html.app.app-mac header { padding-left: 70px; }
-  html.app #tabs { flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+  html.app #tabs { flex-wrap: nowrap; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  html.app #tabs::-webkit-scrollbar { display: none; }
+  /* More tabs to one side: that edge fades out. */
+  html.app #tabs.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  html.app #tabs.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
+  html.app #tabs.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
   html.app #tabs button { padding: 0 12px; } html.app header h1 { padding: 0 14px; }
   html.app .hdr-right { flex: none; } html.app .hdr-right > span { padding: 0 12px; }
   /* Narrow window: the cat without the word, then the tabs without their numbers. */
   @media (max-width: 1400px) { html.app header h1 { font-size: 0; letter-spacing: 0; gap: 0; } }
   @media (max-width: 1180px) { html.app #tabs button::before { display: none; } }
+  @media (max-width: 980px) { html.app #page-text { display: none; } html.app #tabs button { padding: 0 9px; letter-spacing: .04em; } }
+  @media (max-width: 720px) { html.app #hdr-bpm { display: none; } html.app header h1 { padding: 0 8px; } }
   html.app #tabs button, html.app .hdr-right > span, html.app header h1 { white-space: nowrap; }
   html.app main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: none; }
   html.app .mnav { top: 0; max-height: calc(100vh - 52px - 26px - 36px); }
@@ -685,6 +704,10 @@ if (window.BOOTHMATE_APP) document.documentElement.classList.add("app", "app-" +
   #sbar .upd { color: var(--accent); } #sbar .ver { text-transform: none; }
   #sbar .fl { text-transform: none; color: var(--dim); } #sbar .fl b { color: var(--accent); font-weight: 400; }
   #sbar .dot.act { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  /* Narrow window: the lights stay, the rest steps aside. */
+  @media (max-width: 1100px) { #sbar .fl { display: none; } }
+  @media (max-width: 860px) { #sbar .web { display: none; } }
+  @media (max-width: 640px) { #sbar .ver { display: none; } #sbar > * { padding: 0 7px; gap: 5px; } #sbar { letter-spacing: 0; } }
   html.app #frame { position: fixed; inset: 0; z-index: 200; pointer-events: none; border: 1px solid var(--accent); box-shadow: inset 0 0 0 1px #ffb5472e, inset 0 0 14px #ffb5471a; }
   html.app.app-mac #frame { border-radius: 10px; } html.app.app-win #frame { border-radius: 8px; }
   html.app.blur #frame { border-color: var(--line2); box-shadow: none; }
@@ -1994,6 +2017,7 @@ function showTab(t) {
   if (switched) tabScroll[tab] = scrollY;
   tab = t;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("sel", b.dataset.tab === t));
+  document.querySelector("#tabs button.sel")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   document.querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("show", p.dataset.panel === t));
   try { localStorage.setItem("boothmate.tab", t); } catch (e) {}
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
@@ -3043,7 +3067,7 @@ function renderSbar(st, hs) {
   const upd = $("foot-update");
   setHtml($("sbar"), items + `<span class="sp"></span>`
     + (upd && !upd.hidden ? `<a class="r upd" href="#status">${esc(upd.textContent)}</a>` : "")
-    + (url ? `<span class="r">Web ${esc(url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</span>` : "")
+    + (url ? `<span class="r web">Web ${esc(url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</span>` : "")
     + `<span class="r ver">v${esc(BUILD.version)}</span>`
     + `<a class="r fl" href="https://www.freudundlight.de/">made with love by freud <b>&amp;</b> light</a>`);
 }
@@ -3052,6 +3076,15 @@ function renderSbar(st, hs) {
 // own window buttons and a thin top edge to resize. No browser leftovers: no page context menu
 // (fields keep theirs), no zoom, no dragging links out of the window.
 const APP = window.BOOTHMATE_APP || null;
+if (APP) {
+  const tabs = $("tabs");
+  const edges = () => {
+    tabs.classList.toggle("more-l", tabs.scrollLeft > 1);
+    tabs.classList.toggle("more-r", tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1);
+  };
+  tabs.addEventListener("scroll", edges, { passive: true });
+  window.addEventListener("resize", edges); edges();
+}
 if (APP && window.ipc) {
   const send = m => window.ipc.postMessage(m);
   document.querySelector("header").addEventListener("mousedown", e => {
@@ -3059,6 +3092,10 @@ if (APP && window.ipc) {
     e.preventDefault();
     send(e.detail === 2 ? "zoom" : "drag");
   });
+  // A narrow window scrolls the tab row sideways; a mouse wheel does that too.
+  $("tabs").addEventListener("wheel", e => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && $("tabs").scrollWidth > $("tabs").clientWidth) { $("tabs").scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
   $("wb").addEventListener("click", e => { const b = e.target.closest("[data-wb]"); if (b) send(b.dataset.wb); });
   document.querySelectorAll(".redge").forEach(el => el.addEventListener("mousedown", e => {
     if (e.button === 0) { e.preventDefault(); send("resize:" + el.dataset.edge); }
