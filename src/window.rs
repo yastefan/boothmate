@@ -331,9 +331,10 @@ fn hide(window: &Window, _target: &Target) {
 const BAR_HEIGHT: f64 = 52.0;
 const BAR_WIDTH: f64 = 900.0;
 const BAR_MIN_WIDTH: f64 = 420.0;
+const BAR_MAX_WIDTH: f64 = 8000.0;
 
 /// The live bar: a borderless window that stays on top, showing `<web UI>?bar`. The page moves
-/// it (`drag`), makes it wider (`resize`) and sets its height (`height:<px>`).
+/// it (`drag`), makes it wider (`resize`) and sets its fixed height (`height:<px>`).
 struct LiveBar {
     // The web view must go before its window.
     _webview: WebView,
@@ -355,7 +356,8 @@ impl LiveBar {
         let builder = WindowBuilder::new()
             .with_title("Boothmate Live")
             .with_inner_size(LogicalSize::new(width, BAR_HEIGHT))
-            .with_min_inner_size(LogicalSize::new(BAR_MIN_WIDTH, 30.0))
+            .with_min_inner_size(LogicalSize::new(BAR_MIN_WIDTH, BAR_HEIGHT))
+            .with_max_inner_size(LogicalSize::new(BAR_MAX_WIDTH, BAR_HEIGHT))
             .with_decorations(false)
             .with_always_on_top(true)
             // Opening it must not take the keyboard from grandMA3.
@@ -420,10 +422,15 @@ impl LiveBar {
                     .strip_prefix("height:")
                     .and_then(|h| h.parse::<f64>().ok())
                 {
+                    // The page decides the height; the user only changes the width.
+                    let h = h.clamp(24.0, 400.0);
                     let s = self.window.scale_factor();
                     let w = self.window.inner_size().to_logical::<f64>(s).width;
                     self.window
-                        .set_inner_size(LogicalSize::new(w, h.clamp(24.0, 400.0)));
+                        .set_min_inner_size(Some(LogicalSize::new(BAR_MIN_WIDTH, h)));
+                    self.window
+                        .set_max_inner_size(Some(LogicalSize::new(BAR_MAX_WIDTH, h)));
+                    self.window.set_inner_size(LogicalSize::new(w, h));
                 }
             }
         }

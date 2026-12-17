@@ -285,7 +285,12 @@
   html.barmode, html.barmode body { background: var(--bg); overflow: hidden; }
   html.barmode body > :not(#bar) { display: none !important; }
   html:not(.barmode) #bar { display: none; }
-  #bar { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 18px; min-height: 52px; box-sizing: border-box; border: 1px solid #6b5420; user-select: none; -webkit-user-select: none; cursor: default; }
+  #bar { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 6px 18px; box-sizing: border-box; border: 1px solid #6b5420; user-select: none; -webkit-user-select: none; cursor: default; }
+  #bar .r1 { display: flex; align-items: center; gap: 12px; min-height: 38px; }
+  #bar .r2 { display: flex; align-items: center; gap: 12px; height: 16px; }
+  #bar .trk2 { flex: 0 1 auto; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+  #bar .trk2 b { color: #d0ccc3; font-weight: 600; }
+  #bar .r2 .tl { flex: 1 1 0; min-width: 60px; }
   #bar .grip { position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: repeating-linear-gradient(0deg, #3a3640 0 2px, transparent 2px 5px); cursor: move; }
   #bar .rs { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
   #bar .tag { flex: none; font: 700 11px var(--mono); color: #111; background: var(--accent); border-radius: 3px; padding: 2px 6px; }
@@ -294,11 +299,12 @@
   #bar .b4 { flex: none; display: grid; grid-template-columns: repeat(4, 26px); gap: 4px; }
   #bar .b4 i { height: 22px; border-radius: 3px; background: #211e25; } #bar .b4 i.past { background: #3c3349; } #bar .b4 i.on { background: var(--accent); } #bar .b4 i.on.down { background: var(--warn); }
   #bar .b8 { flex: none; display: grid; grid-template-columns: repeat(8, 8px); gap: 2px; } #bar .b8 i { height: 6px; border-radius: 2px; background: #211e25; } #bar .b8 i.on { background: #8a6cff; }
-  #bar .nx { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; } #bar .nx b { font-family: var(--mono); }
-  #bar .nx .k { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+  #bar .nx { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 14px; }
+  #bar .nx > * { flex: none; } #bar .nx .nn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #bar .nx b { font-family: var(--mono); }
+  #bar .nx .k { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
   #bar .tl { flex: 1 1 0; min-width: 80px; gap: 3px; }
-  #bar .tl canvas.detail { height: 38px; border-radius: 4px; } #bar .tl canvas.over { height: 14px; border-radius: 3px; }
-  #bar.nooverview .tl canvas.over { display: none; }
+  #bar .tl canvas.detail { height: 38px; border-radius: 4px; } #bar .tl canvas.over { height: 16px; border-radius: 3px; }
+  #bar .fill { flex: 1; }
   #bar .msg { flex: 1; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #bar .hd { flex: none; width: 12px; height: 12px; border-radius: 2px; cursor: pointer; }
   #bar .btns { flex: none; display: flex; gap: 4px; }
@@ -2154,16 +2160,18 @@ function renderLive(st, hs) {
 }
 
 // Live bar: index.html?bar in the small always-on-top window. One line: tempo master, beats,
-// next phrase, waveform (with the whole track below it, can be switched off) and a health dot.
-// The window moves and resizes through window.ipc; it sets its height from the page.
+// next phrase, waveform (can be switched off) and a health dot; a second line (can be switched
+// off) with song, artist and the whole track. The window moves and gets wider through
+// window.ipc; the page sets its height, the user can't.
 const BAR = document.documentElement.classList.contains("barmode");
-let barOverview = (() => { try { return localStorage.getItem("boothmate.barOverview") !== "0"; } catch (e) { return true; } })();
+const barPref = (k, def) => { try { const v = localStorage.getItem(k); return v == null ? def : v !== "0"; } catch (e) { return def; } };
+let barOverview = barPref("boothmate.barOverview", true), barWave = barPref("boothmate.barWave", true);
 let barHeight = 0;
 const ipcSend = m => window.ipc && window.ipc.postMessage(m);
 function renderBar(st, hs) {
   const c = st.cdj, players = Object.values(c.devices).filter(d => d.kind !== "mixer");
   const m = (c.master != null && c.devices[c.master]) || players.find(d => d.playing) || null;
-  let body;
+  let body, row2 = "";
   if (!st.modules.cdj) body = `<span class="msg">DJ Link is off. Switch it on in the CDJs tab.</span>`;
   else if (!m) body = `<span class="msg">Waiting for a tempo master…</span>`;
   else {
@@ -2172,8 +2180,10 @@ function renderBar(st, hs) {
     const b8 = range(1, 8).map(i => `<i class="${m.bar_in_8 && i <= m.bar_in_8 ? "on" : ""}"></i>`).join("");
     const ph = m.phrase;
     const toPhrase = m.beat != null && bb ? (8 - (m.bar_in_8 || 1)) * 4 + (4 - bb) + 1 : null;
-    const nx = ph && ph.next ? `<i class="k" style="background:${phraseColor(ph.kind)}"></i>${esc(ph.next)} in <b>${ph.beats_left}</b>`
-      : ph && ph.kind !== "none" ? `<i class="k" style="background:${phraseColor(ph.kind)}"></i>${esc(ph.label)} · <b>${ph.beats_left}</b> left`
+    // On a narrow bar the phrase name gets cut, never the count.
+    const k = ph ? `<i class="k" style="background:${phraseColor(ph.kind)}"></i>` : "";
+    const nx = ph && ph.next ? `${k}<span class="nn">${esc(ph.next)}</span><span>in <b>${ph.beats_left}</b></span>`
+      : ph && ph.kind !== "none" ? `${k}<span class="nn">${esc(ph.label)}</span><span>· <b>${ph.beats_left}</b> left</span>`
       : m.beats_to_cue != null ? `Cue in <b>${m.beats_to_cue}</b>`
       : toPhrase != null ? `Phrase in <b>${toPhrase}</b>` : "";
     const master = c.master === m.number;
@@ -2181,16 +2191,20 @@ function renderBar(st, hs) {
       <span class="bpm">${m.bpm != null ? m.bpm.toFixed(2) : "&ndash;"}</span>
       <span class="b4">${b4}</span><span class="b8" title="Bar in the 8-bar phrase grid">${b8}</span>
       <span class="nx">${nx}</span>
-      ${m.track ? `<div class="tl" data-tl="${m.number}" data-size="bar"></div>` : `<span class="msg"></span>`}`;
+      ${m.track && barWave ? `<div class="tl" data-tl="${m.number}" data-size="barwave"></div>` : `<span class="fill"></span>`}`;
+    if (m.track && barOverview) {
+      const me = m.meta && m.meta.state === "ok" ? m.meta : null;
+      const trk = me ? `<b>${esc(me.title || "Unknown title")}</b>${me.artist ? " · " + esc(me.artist) : ""}` : esc((m.meta && m.meta.note) || "");
+      row2 = `<div class="r2"><span class="trk2" title="${esc(me ? [me.title, me.artist].filter(Boolean).join(" – ") : "")}">${trk}</span><div class="tl" data-tl="${m.number}" data-size="barov"></div></div>`;
+    }
   }
   const lvl = worst(hs), probs = hs.filter(h => h.level === "bad" || h.level === "warn");
   const tip = probs.length ? probs.map(h => `${h.name}: ${h.detail}`).join("\n") : "All good";
   const el = $("bar");
-  el.classList.toggle("nooverview", !barOverview);
-  setHtml(el, `<span class="grip" title="Drag to move"></span>${body}
+  setHtml(el, `<span class="grip" title="Drag to move"></span><div class="r1">${body}
     <span class="hd dot ${lvl === "off" ? "ok" : lvl}" data-bar="show" title="${esc(tip)}\nClick: open Boothmate"></span>
-    <span class="btns"><button data-bar="overview" class="${barOverview ? "on" : ""}" title="Whole track below the waveform">▭</button><button data-bar="close" title="Close the live bar">✕</button></span>
-    <span class="rs" title="Drag to resize"></span>`);
+    <span class="btns"><button data-bar="wave" class="${barWave ? "on" : ""}" title="Waveform around the playhead">∿</button><button data-bar="overview" class="${barOverview ? "on" : ""}" title="Second line: song, artist and the whole track">▭</button><button data-bar="close" title="Close the live bar">✕</button></span></div>${row2}
+    <span class="rs" title="Drag to make it wider"></span>`);
   const h = Math.ceil(el.getBoundingClientRect().height);
   if (h && h !== barHeight) { barHeight = h; ipcSend("height:" + h); }
 }
@@ -2204,9 +2218,9 @@ if (BAR) {
   el.addEventListener("click", e => {
     const a = e.target.closest("[data-bar]");
     if (!a) return;
-    if (a.dataset.bar === "overview") {
-      barOverview = !barOverview;
-      try { localStorage.setItem("boothmate.barOverview", barOverview ? "1" : "0"); } catch (err) {}
+    if (a.dataset.bar === "overview" || a.dataset.bar === "wave") {
+      if (a.dataset.bar === "overview") barOverview = !barOverview; else barWave = !barWave;
+      try { localStorage.setItem("boothmate.barOverview", barOverview ? "1" : "0"); localStorage.setItem("boothmate.barWave", barWave ? "1" : "0"); } catch (err) {}
       if (last) render(last);
     } else ipcSend(a.dataset.bar);
   });
@@ -2270,8 +2284,8 @@ function tlNode(key, size) {
   if (!n) {
     n = document.createElement("div");
     n.style.display = "contents";
-    if (size !== "mini") { const c = document.createElement("canvas"); c.className = "detail"; n.appendChild(c); }
-    const o = document.createElement("canvas"); o.className = "over"; n.appendChild(o);
+    if (size !== "mini" && size !== "barov") { const c = document.createElement("canvas"); c.className = "detail"; n.appendChild(c); }
+    if (size !== "barwave") { const o = document.createElement("canvas"); o.className = "over"; n.appendChild(o); }
     tlNodes.set(key, n);
   }
   return n;
@@ -2637,9 +2651,9 @@ function drawTimelines() {
     if (!d) return;
     const node = mountTl(el);
     const t = trackData(d), h = heads[d.number], pos = h ? headMs(h, now) : null;
-    const [det, over] = node.children.length === 2 ? node.children : [null, node.children[0]];
+    const det = node.querySelector("canvas.detail"), over = node.querySelector("canvas.over");
     if (det) drawDetail(det, d, t, pos, el.dataset.size === "big");
-    drawOverview(over, d, t, pos);
+    if (over) drawOverview(over, d, t, pos);
   });
   if (tab === "autopilot") drawAutopilot();
   requestAnimationFrame(drawTimelines);
