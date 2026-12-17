@@ -105,12 +105,13 @@ fn run_inner(
     }
     #[cfg(target_os = "macos")]
     icon::set_dock_icon();
-    let window = WindowBuilder::new()
+    let builder = WindowBuilder::new()
         .with_title("Boothmate")
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(420.0, 360.0))
         .with_visible(!background)
-        .with_window_icon(icon::window())
+        .with_window_icon(icon::window());
+    let window = frame(builder)
         .build(&event_loop)
         .unwrap_or_else(|e| fatal(&format!("cannot open window: {e}")));
 
@@ -126,6 +127,7 @@ fn run_inner(
         Content::Html(&html),
         ipc(&event_loop, false),
         false,
+        Some(APP_SCRIPT),
     )
     .unwrap_or_else(|e| fatal(&format!("cannot open web view: {e}")));
 
@@ -180,13 +182,17 @@ fn run_inner(
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => {
-                if tray.is_some() {
-                    hide(&window, target);
-                } else {
-                    crate::log::info("window closed, stopping");
-                    *flow = ControlFlow::Exit;
-                }
+            } => action = Some(Action::Close),
+            // The page draws the window's frame: amber while the window has the keyboard.
+            Event::WindowEvent {
+                event: WindowEvent::Focused(on),
+                window_id,
+                ..
+            } if window_id == window.id() => {
+                let _ = webview.evaluate_script(&format!(
+                    "document.documentElement.classList.toggle('blur', {})",
+                    !on
+                ));
             }
             #[cfg(target_os = "macos")]
             Event::Reopen { .. } => show(&window, target),
@@ -206,6 +212,11 @@ fn run_inner(
             Event::UserEvent(UserEvent::Ipc { bar: from_bar, msg }) => {
                 action = match (from_bar, msg.as_str()) {
                     (false, "bar") => Some(Action::ToggleBar),
+                    (false, "close") => Some(Action::Close),
+                    (false, m) => {
+                        title_bar(&window, m);
+                        None
+                    }
                     (true, "close") => Some(Action::CloseBar),
                     (true, "show") => Some(Action::Show),
                     (true, m) => {
@@ -214,7 +225,6 @@ fn run_inner(
                         }
                         None
                     }
-                    _ => None,
                 };
             }
             // Boothmate stops: remember the live bar for the next start.
@@ -274,6 +284,14 @@ fn run_inner(
                 }
             }
             Some(Action::Show) => show(&window, target),
+            Some(Action::Close) => {
+                if tray.is_some() {
+                    hide(&window, target);
+                } else {
+                    crate::log::info("window closed, stopping");
+                    *flow = ControlFlow::Exit;
+                }
+            }
             Some(Action::Reload) if !url.is_empty() => {
                 let _ = webview.load_url(&url);
             }
@@ -300,6 +318,8 @@ fn run_inner(
 /// What a menu click or a page asks for.
 enum Action {
     Show,
+    /// The window's close button: hide it (tray) or stop.
+    Close,
     /// Live bar: open, close, or the other one of the two.
     OpenBar,
     CloseBar,
@@ -314,6 +334,74 @@ enum Action {
 }
 
 type Target = tao::event_loop::EventLoopWindowTarget<UserEvent>;
+
+/// Tells the page that it runs in the window and on which system, so it draws its own title bar
+/// (tabs and window buttons in one row), the frame and the status bar. A browser or tablet gets
+/// the plain page.
+const APP_SCRIPT: &str = if cfg!(target_os = "macos") {
+    "window.BOOTHMATE_APP = 'mac';"
+} else {
+    "window.BOOTHMATE_APP = 'win';"
+};
+
+/// Height of the page's title bar (the tab row, logical pixels): the macOS traffic lights sit
+/// in its middle.
+#[cfg(target_os = "macos")]
+const TITLE_BAR: f64 = 52.0;
+
+/// No system title bar: the page's tab row is the title bar. macOS keeps its traffic lights
+/// (moved into the tab row), Windows gets the page's own buttons and keeps the system shadow
+/// and resize borders.
+fn frame(builder: WindowBuilder) -> WindowBuilder {
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use tao::platform::macos::WindowBuilderExtMacOS;
+        builder
+            .with_titlebar_transparent(true)
+            .with_title_hidden(true)
+            .with_fullsize_content_view(true)
+            // AppKit keeps the buttons about 7 px above the bottom of their (now taller) area,
+            // so this y puts the 14 px buttons in the middle of the tab row.
+            .with_traffic_light_inset(LogicalPosition::new(16.0, TITLE_BAR / 2.0))
+    };
+    #[cfg(windows)]
+    let builder = {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder
+            .with_decorations(false)
+            .with_undecorated_shadow(true)
+    };
+    builder
+}
+
+/// Title bar actions from the page: `drag` (mouse down on the tab row), `zoom` (double click
+/// or the maximise button), `min`, and `resize:<edge>` (Windows: the page's thin edges, because
+/// the web view covers the window's own top border).
+fn title_bar(window: &Window, msg: &str) {
+    match msg {
+        "drag" => {
+            let _ = window.drag_window();
+        }
+        "zoom" => window.set_maximized(!window.is_maximized()),
+        "min" => window.set_minimized(true),
+        _ => {
+            let dir = match msg.strip_prefix("resize:") {
+                Some("n") => ResizeDirection::North,
+                Some("s") => ResizeDirection::South,
+                Some("e") => ResizeDirection::East,
+                Some("w") => ResizeDirection::West,
+                Some("ne") => ResizeDirection::NorthEast,
+                Some("nw") => ResizeDirection::NorthWest,
+                Some("se") => ResizeDirection::SouthEast,
+                Some("sw") => ResizeDirection::SouthWest,
+                _ => return,
+            };
+            if !window.is_maximized() {
+                let _ = window.drag_resize_window(dir);
+            }
+        }
+    }
+}
 
 fn show(window: &Window, _target: &Target) {
     #[cfg(target_os = "macos")]
@@ -412,6 +500,7 @@ impl LiveBar {
             Content::Url(&page),
             ipc(proxy, true),
             true,
+            None,
         )
         .map_err(|e| e.to_string())?;
         crate::log::info("live bar opened");
@@ -555,8 +644,19 @@ fn build_webview(
     content: Content,
     ipc: impl Fn(wry::http::Request<String>) + 'static,
     first_mouse: bool,
+    init: Option<&str>,
 ) -> Result<WebView, wry::Error> {
-    let builder = WebViewBuilder::new_with_web_context(context);
+    let mut builder = WebViewBuilder::new_with_web_context(context);
+    if let Some(js) = init {
+        builder = builder.with_initialization_script(js);
+    }
+    // Windows: no browser keys (F5 / Ctrl+R reload, Ctrl+F find, Ctrl+P print); copy and paste
+    // keep working.
+    #[cfg(windows)]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        builder.with_browser_accelerator_keys(false)
+    };
     let builder = match content {
         Content::Html(h) => builder.with_html(h),
         Content::Url(u) => builder.with_url(u),
