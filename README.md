@@ -2,7 +2,7 @@
 
 A portable companion for grandMA3. Boothmate connects MIDI controllers to grandMA3 with feedback, so buttons light up and motor faders move with the console, and reads tempo, beats, phrases and waveforms from Pioneer CDJs. It runs without installation, from the same USB stick as your show files, on macOS and Windows. It also runs headless on Linux, for example on a Raspberry Pi next to the console: you then use it from a laptop or tablet in the browser.
 
-![Boothmate's Live view: tempo master, beat, phrase countdown and waveform timeline](docs/images/live.png)
+![Boothmate's Live view: tempo master, beat, phrase countdown and waveform timeline, with a second player on the side](docs/images/live.png)
 
 ## Why
 
@@ -18,6 +18,10 @@ Connecting a MIDI controller to grandMA3 is a chore, though. The built-in MIDI r
 A detail for nerds: the two directions don't speak the same language. Boothmate sends a key press to the executor, `/Page1/Key201`. grandMA3 reports back over OSC not the executor but the object behind it, for example sequence 2 at `/14.14.1.7.2`. Which sequence sits on which executor comes from the Boothmate plugin. From that, Boothmate builds the mapping and keeps it current on every page change, which is how it knows which button to light and which motor fader to move.
 
 In a club with CDJs there is more. The tempo is usually tapped by hand, and over a long night the tapping sometimes falls short. And from front of house you can't see what comes next in the track. The CDJs already know the tempo, the beat and, from the rekordbox analysis, where the chorus starts. Boothmate listens to the Pro DJ Link network, read-only, and hands it to grandMA3: speed masters follow the tempo master, executors fire on beats, bars or phrases, and the playhead can drive a timecode show. With Ableton Link on, Resolume, Ableton Live and other Link apps follow the CDJs too, and without CDJs the speed masters can follow Link instead. The waveform of the playing tracks, with beat grid and phrases, shows when the break or the drop comes, so the full strobe doesn't go out on a fake drop.
+
+All of that also fits in one line: the **Live bar** is a slim window that stays on top of grandMA3 onPC, with the tempo master, BPM, beats, the next phrase and the waveform, and below it song, artist and the whole track. Drag it wherever it doesn't cover anything; with **Open Live Bar at Start** it is there after power-on.
+
+![The Live bar on top of grandMA3: player 1 at 128 BPM, chorus in 63 beats, waveform, and the whole track of "Night Vision (Meow Mix)" by Freud & Kitty](docs/images/live-bar.png)
 
 ![Setup: two CDJs and a DJM on a switch, one Ethernet cable to a laptop at front of house running Boothmate and grandMA3 onPC with the Boothmate plugin, a MIDI controller on USB](docs/images/club-setup.svg)
 
@@ -49,7 +53,7 @@ The [guide](docs/guide.md) has the details: manual OSC setup, button modes and L
 | [![Status tab](docs/images/status.png)](docs/images/status.png) | [![MIDI & Mapping tab](docs/images/mapping.png)](docs/images/mapping.png) | [![CDJs tab](docs/images/cdjs.png)](docs/images/cdjs.png) |
 | Every connection at a glance, and what to do when one is not green. | Executors laid out as in grandMA3, controllers on the left. | Players, tracks and phrases, Ableton Link, and the tempo link to grandMA3. |
 
-The screenshots use the built-in CDJ simulator and a fake grandMA3 (`tools/fake-ma3.lua`).
+The screenshots use the built-in CDJ simulator, playing "Night Vision (Meow Mix)" by Freud & Kitty and "Meow Meow Meow (Original Mix)" by Simulated Cat, and a fake grandMA3 (`tools/fake-ma3.lua`).
 
 ## Building
 
